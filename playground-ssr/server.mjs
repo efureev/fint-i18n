@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import process from 'node:process'
 
 /**
@@ -21,7 +22,7 @@ async function createDevServer() {
   const { createServer } = await import('vite')
   const vite = await createServer({
     root,
-    configFile: new URL('./vite.config.ts', import.meta.url).pathname,
+    configFile: `${root}vite.config.ts`,
     appType: 'custom',
     server: { middlewareMode: true },
   })
@@ -39,7 +40,7 @@ async function createDevServer() {
 
 async function createProdServer() {
   const template = readFileSync(`${root}dist/client/index.html`, 'utf8')
-  const { render } = await import(`${root}dist/server/entry-server.js`)
+  const { render } = await import(pathToFileURL(`${root}dist/server/entry-server.js`).href)
 
   return {
     middlewares: null,
@@ -59,9 +60,11 @@ createHttpServer((req, res) => {
       // Заголовок — единственный источник языковых предпочтений на сервере.
       const { html, payload } = await render(req.url, req.headers['accept-language'] ?? '')
 
+      // Замена функцией: в строке `replace` понял бы `$&` и `$'` из перевода как
+      // команды и вклеил бы на их место куски шаблона.
       const page = template
-        .replace(PLACEHOLDER_HTML, html)
-        .replace(PLACEHOLDER_STATE, payload)
+        .replace(PLACEHOLDER_HTML, () => html)
+        .replace(PLACEHOLDER_STATE, () => payload)
 
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       res.end(page)
@@ -82,7 +85,12 @@ createHttpServer((req, res) => {
   // В prod-режиме статику отдаёт сам Vite-билд рядом с HTML.
   if (req.url.startsWith('/assets/')) {
     try {
-      const asset = readFileSync(`${root}dist/client${req.url.split('?')[0]}`)
+      const assets = resolve(root, 'dist/client/assets')
+      const file = resolve(assets, `.${decodeURIComponent(req.url.split('?')[0]).slice('/assets'.length)}`)
+      // `..` в адресе вывел бы за каталог и отдал любой файл машины.
+      if (!file.startsWith(assets + sep)) throw new Error('outside of assets')
+
+      const asset = readFileSync(file)
       const type = req.url.endsWith('.css') ? 'text/css' : 'text/javascript'
       res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8` })
       res.end(asset)

@@ -1,6 +1,6 @@
 # SSR playground
 
-A Vue 3 server-rendered showcase for `@feugene/fint-i18n` 0.5.0. It exists to
+A Vue 3 server-rendered showcase for `@feugene/fint-i18n`. It exists to
 demonstrate the one thing the [static playground](../playground) cannot: carrying
 the state loaded on the server over to the browser.
 
