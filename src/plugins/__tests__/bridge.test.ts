@@ -146,3 +146,62 @@ describe('BridgePlugin', () => {
     expect([i18n.locale.value, vueI18n.locale.value, stored.get('fint-i18n-locale')]).toEqual(['ru', 'ru', 'ru'])
   })
 })
+
+describe('BridgePlugin: запасной перевод fint-i18n и vue-i18n', () => {
+  const dictionaries: Record<string, Record<string, string>> = {
+    ru: { 'a.vue': 'vue ru', 'a.both': 'vue ru' },
+    en: { 'a.vue': 'vue en', 'a.both': 'vue en', 'a.fint': 'vue en', 'a.none': 'vue en' },
+  }
+
+  /** Как у vue-i18n: `t()` смотрит и в запасную локаль, `te()` с локалью — только в неё. */
+  function setup(options: { priority?: 'fint' | 'vue-i18n', locale?: string, te?: boolean } = {}) {
+    const { priority, locale = 'ru', te = true } = options
+    const target = {
+      locale: ref(locale),
+      t: vi.fn((key: string) => dictionaries[target.locale.value.slice(0, 2)]?.[key] ?? dictionaries.en[key] ?? key),
+      ...(te && { te: (key: string, tag?: string) => key in (dictionaries[tag!] ?? {}) }),
+    }
+    const i18n = createFintI18n({ locale, fallbackLocale: 'en', plugins: [new BridgePlugin({ i18n: target, priority })] })
+    i18n.mergeMessages(locale, 'a', { both: 'fint ru', fint: 'fint ru' })
+    i18n.mergeMessages('en', 'a', { vue: 'fint en', both: 'fint en', fint: 'fint en', none: 'fint en' })
+
+    return { i18n, target }
+  }
+
+  it.each([
+    ['fint', { vue: 'vue ru', both: 'fint ru', fint: 'fint ru', none: 'fint en' }],
+    ['vue-i18n', { vue: 'vue ru', both: 'vue ru', fint: 'vue en', none: 'vue en' }],
+  ] as const)('priority: %s', (priority, expected) => {
+    const { i18n } = setup({ priority })
+
+    expect(Object.fromEntries(Object.keys(expected).map(key => [key, i18n.t(`a.${key}`)]))).toEqual(expected)
+  })
+
+  it('словарь базового языка годится и для региона', () => {
+    expect(setup({ locale: 'ru-RU' }).i18n.t('a.vue')).toBe('vue ru')
+  })
+
+  it('не спрашивает t() о том, чего на текущем языке нет: vue-i18n предупредил бы на каждом рендере', () => {
+    const { i18n, target } = setup()
+
+    i18n.t('a.none')
+
+    expect(target.t).not.toHaveBeenCalled()
+  })
+
+  it('onFallback молчит, когда перевод на текущем языке дал vue-i18n', () => {
+    const { i18n } = setup()
+    const onFallback = vi.fn()
+    i18n.hooks.on('onFallback', onFallback)
+
+    i18n.t('a.vue')
+    expect(onFallback).not.toHaveBeenCalled()
+
+    i18n.t('a.none')
+    expect(onFallback).toHaveBeenCalledTimes(1)
+  })
+
+  it('без te() верит ответу t()', () => {
+    expect(setup({ te: false }).i18n.t('a.vue')).toBe('vue ru')
+  })
+})

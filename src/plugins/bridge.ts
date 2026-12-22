@@ -1,5 +1,6 @@
 import { isRef, watch, type Ref } from 'vue'
 import type { FintI18n, FintI18nPlugin, Locale } from '../core'
+import { tagChain } from '../core/negotiate'
 import { PluginSubscriptions } from './subscriptions'
 
 /**
@@ -9,6 +10,8 @@ import { PluginSubscriptions } from './subscriptions'
 export interface BridgeI18nTarget {
   locale: Ref<Locale> | Locale
   t: (key: string, params?: Record<string, any>) => string
+  /** Без него перевод на текущем языке не отличить от запасного — тогда верим `t()`. */
+  te?: (key: string, locale?: Locale) => boolean
 }
 
 export interface BridgeOptions {
@@ -16,7 +19,8 @@ export interface BridgeOptions {
   i18n: BridgeI18nTarget | { global: BridgeI18nTarget }
   /**
    * Чей перевод приоритетнее при конфликте:
-   * - `'fint'` (по умолчанию): vue-i18n опрашивается только если fint-i18n не нашёл ключ;
+   * - `'fint'` (по умолчанию): vue-i18n опрашивается, только если fint-i18n не нашёл
+   *   ключ на текущем языке; запасной перевод уступает переводу на текущем;
    * - `'vue-i18n'`: перевод vue-i18n перекрывает найденный fint-i18n.
    */
   priority?: 'fint' | 'vue-i18n'
@@ -57,6 +61,10 @@ export class BridgePlugin implements FintI18nPlugin {
       { immediate: true, flush: 'sync' },
     )
 
+    // `t()` у vue-i18n молча отдаёт и перевод из своей запасной локали.
+    const speaksCurrent = (key: string) =>
+      !target.te || tagChain(fintI18n.locale.value).some(tag => target.te!(key, tag))
+
     this.subscriptions.add(
       fintI18n,
       stopLocaleWatch,
@@ -73,16 +81,13 @@ export class BridgePlugin implements FintI18nPlugin {
       }),
       // Proxy translations
       fintI18n.hooks.on('onTranslate', (data) => {
-        // fint-i18n уже нашёл перевод — vue-i18n не дёргаем.
-        if (priority === 'fint' && data.result !== undefined) {
-          return data
-        }
+        const better = data.fallbackLocale !== undefined && speaksCurrent(data.key)
+        if (priority === 'fint' && data.result !== undefined && !better) return data
 
         const translated = data.params ? target.t(data.key, data.params) : target.t(data.key)
-        if (translated !== data.key) {
-          return { ...data, result: translated }
-        }
-        return data
+        if (translated === data.key) return data
+
+        return { ...data, result: translated, fallbackLocale: better ? undefined : data.fallbackLocale }
       }),
     )
   }

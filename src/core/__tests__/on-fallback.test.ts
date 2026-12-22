@@ -66,4 +66,22 @@ describe('onFallback', () => {
       fallbackLocale: 'de',
     })
   })
+
+  it('onTranslate знает, что результат запасной, и может его снять с учёта', () => {
+    const i18n = setup()
+    const onFallback = vi.fn()
+    const seen: unknown[] = []
+    i18n.hooks.on('onFallback', onFallback)
+    i18n.hooks.on('onTranslate', (data) => { seen.push(data.fallbackLocale) })
+
+    i18n.t('common.both')
+    i18n.t('common.only')
+    expect(seen).toEqual([undefined, 'en'])
+    expect(onFallback).toHaveBeenCalledTimes(1)
+
+    // Перевод на текущем языке нашёлся в другом месте — запасного больше нет.
+    i18n.hooks.on('onTranslate', data => ({ ...data, result: 'Только', fallbackLocale: undefined }))
+    expect(i18n.t('common.only')).toBe('Только')
+    expect(onFallback).toHaveBeenCalledTimes(1)
+  })
 })

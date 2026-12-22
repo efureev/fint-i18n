@@ -510,8 +510,8 @@ declare function on<K extends keyof FintI18nHooks>(name: K, fn: FintI18nHooks[K]
 | `beforeLoadBlock` | `{ block, locale }`           | Перед запуском loaders блока.                                                  |
 | `afterLoadBlock`  | `{ block, locale, messages }` | После завершения загрузки блока.                                               |
 | `onMissingKey`    | `{ key, locale }`             | Ключ не удалось разрешить (дедуп по `locale:key`).                             |
-| `onTranslate`     | `{ key, params?, result }`    | На каждый вызов `t()`; обработчик может переписать `result`.                   |
-| `onFallback`      | `{ key, locale, fallbackLocale }` | Перевод дала запасная локаль: в текущей ключа нет.                         |
+| `onTranslate`     | `{ key, params?, result, fallbackLocale? }` | На каждый вызов `t()`; обработчик может переписать `result`. `fallbackLocale` задан, если `result` пришёл из запасной локали. |
+| `onFallback`      | `{ key, locale, fallbackLocale }` | Перевод дала запасная локаль: в текущей ключа нет. Идёт после `onTranslate`; молчит, если обработчик снял там `fallbackLocale`. |
 | `onRetry`         | `{ block, locale, attempt, error }` | Отказ лоадера, после которого будет ещё попытка.                         |
 | `onError`         | `{ error, block?, locale? }`  | Отказ загрузки блока — любым путём. Без подписчиков — `console.error`.         |
 | `onWarning`       | `{ code, message, context? }` | Проблема конфигурации. Без подписчиков — `console.warn`.                       |

@@ -11,8 +11,12 @@ export interface FintI18nHooks {
   'beforeLoadBlock': HookFn<{ block: string, locale: Locale }>
   'afterLoadBlock': HookFn<{ block: string, locale: Locale, messages: any }>
   'onMissingKey': HookFn<{ key: string, locale: Locale }>
-  'onTranslate': HookFn<{ key: string, params?: any, result: string | undefined }>
-  /** Перевод разрешён запасной локалью: в текущей ключа нет. */
+  /**
+   * `fallbackLocale` задан, когда `result` пришёл из запасной локали. Нашедший
+   * перевод на текущем языке снимает его вместе с заменой `result`.
+   */
+  'onTranslate': HookFn<{ key: string, params?: any, result: string | undefined, fallbackLocale?: Locale }>
+  /** Перевод разрешён запасной локалью: в текущей ключа нет. Приходит после `onTranslate`. */
   'onFallback': HookFn<{ key: string, locale: Locale, fallbackLocale: Locale }>
   /**
    * Отказ лоадера, после которого будет ещё попытка. Итоговый отказ приходит

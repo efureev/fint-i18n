@@ -449,8 +449,8 @@ declare function on<K extends keyof FintI18nHooks>(name: K, fn: FintI18nHooks[K]
 | `beforeLoadBlock` | `{ block, locale }` | Before a block's loaders run. |
 | `afterLoadBlock` | `{ block, locale, messages }` | After a block finished loading. |
 | `onMissingKey` | `{ key, locale }` | A key could not be resolved (deduped per `locale:key`). |
-| `onTranslate` | `{ key, params?, result }` | On every `t()` call; a handler may rewrite `result`. |
-| `onFallback` | `{ key, locale, fallbackLocale }` | The fallback locale produced the translation; the current one has no such key. |
+| `onTranslate` | `{ key, params?, result, fallbackLocale? }` | On every `t()` call; a handler may rewrite `result`. `fallbackLocale` is set when `result` came from it. |
+| `onFallback` | `{ key, locale, fallbackLocale }` | The fallback locale produced the translation; the current one has no such key. Follows `onTranslate`; silent if a handler cleared `fallbackLocale` there. |
 | `onRetry` | `{ block, locale, attempt, error }` | A loader failed and another attempt follows. |
 | `onError` | `{ error, block?, locale? }` | A block failed to load, by any path. With no subscriber, errors go to `console.error`. |
 | `onWarning` | `{ code, message, context? }` | A configuration problem. With no subscriber, warnings go to `console.warn`. |

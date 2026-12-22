@@ -25,6 +25,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Russian into the language switcher. A region with loaders of its own, or whose
   base language has none, is still listed. To highlight the current item, use
   `negotiateLocale(locale, available)`.
+- **`onFallback` fires after `onTranslate`**, whose payload now carries
+  `fallbackLocale` when the translation came from it. A handler that has a better
+  translation clears the field, and `onFallback` stays silent.
 - **An exception in a hook subscriber no longer breaks what it was watching.** An
   `onLocaleChange` handler that threw rejected `setLocale()` after the switch had
   happened, `onRetry` cancelled the remaining attempts, `afterLoadBlock` failed a
@@ -66,6 +69,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **`BridgePlugin` showed the English fallback although `vue-i18n` had the key in
+  the current language.** A fallback found by `fint-i18n` now gives way to it.
 - **Types did not resolve under `moduleResolution: NodeNext`.** The declarations
   imported each other without extensions, and every import from the package failed
   with "has no exported member".

@@ -1,6 +1,6 @@
 import { computed, reactive, readonly, ref, shallowRef, type Ref, type ShallowRef, type WritableComputedRef } from 'vue'
 import { compileTemplate, type MessageFunction } from './compiler'
-import { HookManager, warn } from './hooks'
+import { HookManager, warn, type FintI18nHooks } from './hooks'
 import { isBlockPattern, LocaleLoaderRegistry } from './loader-registry'
 import { deepMerge, ensureBranch, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
 import { tagChain } from './negotiate'
@@ -298,24 +298,26 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     const locale = this.localeRef.value
     const cleanParams = normalizeTranslateParams(params)
 
-    let resolved = this.resolve(locale, key, cleanParams)
+    const payload: Parameters<FintI18nHooks['onTranslate']>[0] = {
+      key,
+      params: cleanParams,
+      result: this.resolve(locale, key, cleanParams),
+    }
 
-    if (resolved === undefined) {
+    if (payload.result === undefined) {
       const fallbackLocale = options?.fallbackLocale || this.fallbackLocale
       if (fallbackLocale && fallbackLocale !== locale) {
-        resolved = this.resolve(fallbackLocale, key, cleanParams)
-
-        if (resolved !== undefined) {
-          this.hooks.emitSync('onFallback', { key, locale, fallbackLocale })
-        }
+        payload.result = this.resolve(fallbackLocale, key, cleanParams)
+        if (payload.result !== undefined) payload.fallbackLocale = fallbackLocale
       }
     }
 
-    const data = this.hooks.emitSync('onTranslate', {
-      key,
-      params: cleanParams,
-      result: resolved,
-    })
+    const data = this.hooks.emitSync('onTranslate', payload)
+
+    // После `onTranslate`: подписчик мог найти перевод на текущем языке.
+    if (data.fallbackLocale) {
+      this.hooks.emitSync('onFallback', { key, locale, fallbackLocale: data.fallbackLocale })
+    }
 
     if (data.result === undefined) {
       this.reportMissingKey(key, locale)

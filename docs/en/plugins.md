@@ -93,7 +93,7 @@ interface BridgeOptions {
 
 #### Features
 - **Two-way Synchronization**: When the locale changes in `fint-i18n`, it automatically changes in `vue-i18n` and vice versa.
-- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`.
+- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`. A translation that `fint-i18n` took from `fallbackLocale` gives way to one that `vue-i18n` has in the current language, so a half-migrated screen does not turn English.
 
 > [!IMPORTANT]
 > On installation the plugin applies the current `vue-i18n` locale. Together with `PersistencePlugin`, list `BridgePlugin` **first**: in the opposite order the locale of `vue-i18n` replaces the one restored from storage and is saved in its place.
@@ -187,7 +187,7 @@ export class MyLoggerPlugin implements FintI18nPlugin {
 | :--- | :--- | :--- |
 | `afterInit` | Called after instance initialization | `void` |
 | `onLocaleChange` (Sync) | Called when the language changes. With `previous === locale` — a switch still loading its blocks was cancelled by going back to the current locale | `{ locale: Locale, previous: Locale }` |
-| `onTranslate` (Sync) | Called at the moment of translation (in `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined }` |
+| `onTranslate` (Sync) | Called at the moment of translation (in `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined, fallbackLocale?: Locale }` |
 | `beforeLoadBlock` | Before starting to load a block, under the name that was requested. An exception cancels the load | `{ block: string, locale: Locale }` |
 | `afterLoadBlock` | After a block is successfully loaded, under the name it was loaded by | `{ block: string, locale: Locale, messages: any }` |
 | `onMissingKey` | If a key is found neither in the current locale nor in the fallback one | `{ locale: Locale, key: string }` |
