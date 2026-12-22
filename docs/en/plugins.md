@@ -87,13 +87,13 @@ const i18n = createFintI18n({
 ```typescript
 interface BridgeOptions {
   i18n: any; // vue-i18n instance (Composer or Legacy i18n)
-  priority?: 'fint' | 'vue-i18n'; // Who answers first when both have the key, default: 'fint'
+  priority?: 'fint' | 'vue-i18n'; // Who answers when both have the translation, default: 'fint'
 }
 ```
 
 #### Features
 - **Two-way Synchronization**: When the locale changes in `fint-i18n`, it automatically changes in `vue-i18n` and vice versa.
-- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`. A translation that `fint-i18n` took from `fallbackLocale` gives way to one that `vue-i18n` has in the current language, so a half-migrated screen does not turn English. `te()` answers for `fint-i18n` dictionaries only and returns `false` for such a key.
+- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`. A translation that `fint-i18n` took from `fallbackLocale` gives way to one that `vue-i18n` has in the current language, so a half-migrated screen does not turn English. It works the other way round too: with `priority: 'vue-i18n'`, a fallback of `vue-i18n` does not replace a translation that `fint-i18n` has in the current language. To tell a fallback from a translation the plugin needs `te()` of `vue-i18n`; a target without it is trusted as it is. `te()` of `fint-i18n` answers for its own dictionaries only and returns `false` for such a key.
 
 > [!IMPORTANT]
 > Both libraries register `$t`, `$i18n` and `v-t`, and the last one installed wins. Give `fint-i18n` names of its own, or the templates written for `vue-i18n` start calling it:

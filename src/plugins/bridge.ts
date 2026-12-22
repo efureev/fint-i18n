@@ -25,10 +25,9 @@ export interface BridgeOptions {
   /** vue-i18n composer / legacy-инстанс; объекты с `.global` разворачиваются автоматически. */
   i18n: BridgeI18nTarget | { global: BridgeI18nTarget }
   /**
-   * Чей перевод приоритетнее при конфликте:
-   * - `'fint'` (по умолчанию): vue-i18n опрашивается, только если fint-i18n не нашёл
-   *   ключ на текущем языке; запасной перевод уступает переводу на текущем;
-   * - `'vue-i18n'`: перевод vue-i18n перекрывает найденный fint-i18n.
+   * Кто отвечает, если перевод есть у обоих: `'fint'` (по умолчанию) или
+   * `'vue-i18n'`. Приоритет действует среди равных: запасной перевод одного
+   * всегда уступает переводу другого на текущем языке.
    */
   priority?: 'fint' | 'vue-i18n'
 }
@@ -88,8 +87,12 @@ export class BridgePlugin implements FintI18nPlugin {
       }),
       // Proxy translations
       fintI18n.hooks.on('onTranslate', (data) => {
-        const better = data.fallbackLocale !== undefined && speaksCurrent(data.key)
-        if (priority === 'fint' && data.result !== undefined && !better) return data
+        const found = data.result !== undefined
+        const isCurrent = found && data.fallbackLocale === undefined
+        if (isCurrent && priority === 'fint') return data
+
+        const better = found && speaksCurrent(data.key)
+        if (found && !better && (isCurrent || priority === 'fint')) return data
 
         const translated = data.params ? target.t(data.key, data.params) : target.t(data.key)
         if (translated === data.key) return data

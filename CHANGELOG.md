@@ -36,6 +36,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Russian into the language switcher. A region with loaders of its own, or whose
   base language has none, is still listed. To highlight the current item, use
   `negotiateLocale(locale, available)`.
+- **`BridgePlugin` with `priority: 'vue-i18n'` no longer shows a fallback of
+  `vue-i18n`** where `fint-i18n` has the key in the current language. The priority
+  decides between translations in the same language.
 - **`onFallback` fires after `onTranslate`**, whose payload now carries
   `fallbackLocale` when the translation came from it. A handler that has a better
   translation clears the field, and `onFallback` stays silent.

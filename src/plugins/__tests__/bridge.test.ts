@@ -201,6 +201,20 @@ describe('BridgePlugin: запасной перевод fint-i18n и vue-i18n', 
     expect(onFallback).toHaveBeenCalledTimes(1)
   })
 
+  it('priority: vue-i18n — перевод fint на текущем языке отдаётся без запроса к t() и не считается запасным', () => {
+    const { i18n, target } = setup({ priority: 'vue-i18n', locale: 'ru-RU' })
+    const onFallback = vi.fn()
+    i18n.hooks.on('onFallback', onFallback)
+
+    expect(i18n.t('a.fint')).toBe('fint ru')
+    expect(target.t).not.toHaveBeenCalled()
+    expect(onFallback).not.toHaveBeenCalled()
+  })
+
+  it('priority: vue-i18n без te() верит ответу t(): запасной перевод от своего не отличить', () => {
+    expect(setup({ priority: 'vue-i18n', te: false }).i18n.t('a.fint')).toBe('vue en')
+  })
+
   it('без te() верит ответу t()', () => {
     expect(setup({ te: false }).i18n.t('a.vue')).toBe('vue ru')
   })
