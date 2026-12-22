@@ -141,17 +141,20 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
   let simulator: DevtoolsSimulator | null = null
   const devServer = createDevServer(options.devServerEndpoint)
   const offHooks: (() => void)[] = []
-  const originals = new Map<WrappedMethod, unknown>()
+  const wrapped = new Map<WrappedMethod, { original: unknown, wrapper: unknown }>()
 
   const wrap = (instance: FintI18n, method: WrappedMethod, before: (...args: any[]) => void) => {
     const raw = instance as unknown as Record<string, (...args: any[]) => unknown>
     const original = raw[method]
-    originals.set(method, original)
-
-    raw[method] = (...args: any[]) => {
-      before(...args)
+    const wrapper = (...args: any[]) => {
+      // Обёртка переживает отцепление, если поверх неё поставили чужую, и после
+      // повторного подключения стоит в цепочке вместе с новой.
+      if (wrapped.get(method)?.wrapper === wrapper) before(...args)
       return original(...args)
     }
+
+    wrapped.set(method, { original, wrapper })
+    raw[method] = wrapper
   }
 
   const on = <K extends keyof FintI18nHooks>(instance: FintI18n, hook: K, fn: FintI18nHooks[K]) => {
@@ -185,10 +188,10 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
     // Возвращаем ровно свои обёртки: поверх могли поставить чужую, и затирать
     // её нельзя.
     const raw = instance as unknown as Record<string, unknown>
-    for (const [method, original] of originals) {
-      if (raw[method] !== original) raw[method] = original
+    for (const [method, { original, wrapper }] of wrapped) {
+      if (raw[method] === wrapper) raw[method] = original
     }
-    originals.clear()
+    wrapped.clear()
   }
 
   const devtools: FintI18nDevtools = {
@@ -211,7 +214,7 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
       })
 
       on(instance, 'afterLoadBlock', ({ block, locale }) => {
-        state.blockLoadFinished(block, locale, block)
+        state.blockLoadFinished(block, locale)
         timeline.push('blockLoadEnd', { block, locale })
       })
 
@@ -368,8 +371,7 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
 
       // Переключение режима не трогает ни словарь, ни данные — перерисовать
       // приложение нечем, кроме инвалидации кэша компиляции. Её версию `t()`
-      // читает на попадании в кэш (ядро, роадмап #12), поэтому собственный
-      // сигнал devtools не нужен.
+      // читает на каждом вызове, поэтому собственный сигнал devtools не нужен.
       createActions(target, () => []).clearCompiled()
 
       timeline.push('mode', { mode: next })

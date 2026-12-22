@@ -52,6 +52,7 @@ interface DevtoolsOptions {
   name?: string        // instance name in the bridge, 'i18n' by default
   eventLimit?: number  // timeline size, 200 by default
   bridge?: boolean     // false — do not publish into window
+  devServerEndpoint?: string  // where the dev-server plugin listens, '/__fint-i18n/messages' by default
 }
 ```
 
@@ -86,7 +87,8 @@ every `t()` call.
 ### `detach()`
 
 Removes the subscriptions and restores the original references of the wrapped
-methods without touching the instance. Needed when the panel closes while the
+methods without touching the instance. If someone else has wrapped a method on
+top since, their wrapper stays and the devtools one underneath goes silent. Needed when the panel closes while the
 application keeps running.
 
 ## The in-app panel
@@ -107,7 +109,7 @@ const unmount = await mountDevtoolsOverlay(devtools, {
 ```
 
 Tabs: **locales**, **blocks**, **dictionary**, **missing**, **events**,
-**caches**. The `↓` button in the header exports the snapshot and the timeline
+**metrics**, **caches**. The `↓` button in the header exports the snapshot and the timeline
 as one JSON — handy to attach to a bug report.
 
 The panel lives in its own Vue application and in a Shadow DOM rather than in
@@ -238,8 +240,7 @@ returns the key and `onMissingKey` still fires.
 
 Switching a mode re-renders the whole page: it changes no dictionary, so
 devtools invalidates the compilation cache, whose version `t()` reads on every
-call. The one thing this does not reach is a component showing a key that does
-not exist: its last render never touched the cache.
+call — on a miss as well.
 
 ## The Vue Devtools extension
 
@@ -295,7 +296,7 @@ devtools.metrics.disable()
 ```
 
 In the **metrics** tab collection starts when the tab opens and stops the moment
-you switch away or close the panel. While the tab is open the panel states that
+you switch away, collapse the panel or close it. While the tab is open the panel states that
 cost right in the header — otherwise it is forgotten until the first performance
 measurement.
 
@@ -379,7 +380,9 @@ lights up in the header and from then on:
 The stub **never overwrites an existing value**. That matters more than it
 sounds: a key lands in the missing list also when it does exist in the file and
 the block simply was not loaded at the time. Without that guard, "create what is
-missing" would erase translations.
+missing" would erase translations. Two kinds of keys are skipped for the same
+reason: a key inside a set of plural forms, which would stop being one, and a key
+without a block when every block has a file of its own.
 
 Dictionary formatting is preserved — two spaces and a trailing newline, like
 every other file.
@@ -401,7 +404,7 @@ nothing at all.
 
 ```typescript
 __FINT_I18N_DEVTOOLS__.list()              // names of live instances
-__FINT_I18N_DEVTOOLS__.snapshot()          // the first one, or by name
+__FINT_I18N_DEVTOOLS__.snapshot()          // the last one attached, or by name
 __FINT_I18N_DEVTOOLS__.events()
 await __FINT_I18N_DEVTOOLS__.waitFor('auth', 'ru')
 ```

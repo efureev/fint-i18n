@@ -79,7 +79,12 @@ export async function mountOverlay(devtools: FintI18nDevtools, options: OverlayO
     const combo = parseHotkey(options.hotkey ?? DEFAULT_HOTKEY)
 
     onKeydown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== combo.key) return
+      // `key` зависит от раскладки, а с Alt на macOS и вовсе приходит `Dead` или
+      // `ˆ` вместо `i` — тогда буква берётся с физической клавиши. Но не когда
+      // раскладка латинская: в Dvorak на `KeyI` стоит другая буква.
+      const pressed = event.key.toLowerCase()
+      const key = /^[a-z0-9]$/.test(pressed) ? pressed : event.code.replace(/^(?:Key|Digit)/, '').toLowerCase()
+      if (pressed !== combo.key && key !== combo.key) return
       if (event.altKey !== combo.alt || event.ctrlKey !== combo.ctrl) return
       if (event.shiftKey !== combo.shift || event.metaKey !== combo.meta) return
 

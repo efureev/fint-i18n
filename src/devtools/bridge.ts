@@ -26,18 +26,20 @@ interface BridgeInternals extends DevtoolsBridge {
 
 const DEFAULT_TIMEOUT = 5000
 
-function resolve(entries: BridgeEntry[], name?: string): FintI18nDevtools | null {
+/** Инстанс мог быть собран сборщиком — такие записи держать незачем. */
+function prune(entries: BridgeEntry[]): void {
   for (let i = entries.length - 1; i >= 0; i--) {
-    const devtools = entries[i].ref.deref()
-    // Инстанс собран сборщиком — запись держать незачем.
-    if (!devtools) {
-      entries.splice(i, 1)
-      continue
-    }
-    if (name === undefined || entries[i].name === name) return devtools
+    if (!entries[i].ref.deref()) entries.splice(i, 1)
   }
+}
 
-  return null
+/** Без имени — последний подключённый: после HMR это и есть текущий. */
+function resolve(entries: BridgeEntry[], name?: string): FintI18nDevtools | null {
+  prune(entries)
+
+  const entry = entries.findLast(({ name: own }) => name === undefined || own === name)
+
+  return entry?.ref.deref() ?? null
 }
 
 function createBridge(version: string): BridgeInternals {
@@ -48,7 +50,7 @@ function createBridge(version: string): BridgeInternals {
     entries,
 
     list() {
-      resolve(entries)
+      prune(entries)
       return entries.map(entry => entry.name)
     },
 

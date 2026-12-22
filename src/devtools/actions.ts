@@ -65,7 +65,7 @@ export function createActions(instance: FintI18n, missing: () => readonly Missin
     for (const current in raw) {
       if (locale !== undefined && current !== locale) continue
 
-      // `mergeMessages` начинает с `invalidateCompiled()`, а домерживание
+      // `mergeMessages` вызывает `invalidateCompiled()`, а домерживание
       // пустого объекта данных не меняет — публичного пути к инвалидации
       // больше нет. Лист-примитив дописывается сам собой: подсунуть ему `{}`
       // значило бы затереть сообщение объектом.

@@ -22,7 +22,7 @@ const blockKey = (locale: Locale, block: string) => `${locale}:${block}`
 
 /** Листовые ключи поддерева. Набор плюральных форм считается одним ключом. */
 function countLeaves(value: unknown): number {
-  if (!value || typeof value !== 'object') return 1
+  if (!value || typeof value !== 'object' || isPluralForms(value)) return 1
 
   let total = 0
   for (const key in value as Record<string, unknown>) {
@@ -55,7 +55,8 @@ function collectLeaves(value: unknown, path: string, into: Map<string, unknown>)
 
 export interface ShadowState {
   blockLoadStarted: (block: string, locale: Locale) => void
-  blockLoadFinished: (block: string, locale: Locale, resolvedAs: string) => void
+  /** `block` — имя фактически загруженного блока, а не запрошенного. */
+  blockLoadFinished: (block: string, locale: Locale) => void
   blockLoadFailed: (block: string | undefined, locale: Locale | undefined, error: unknown) => void
   blockUnloaded: (block: string, locale: Locale) => void
   usageChanged: (block: string, delta: number) => void
@@ -115,7 +116,7 @@ export function createShadowState(): ShadowState {
       upsert(block, locale, { status: 'loading', error: undefined })
     },
 
-    blockLoadFinished(block, locale, resolvedAs) {
+    blockLoadFinished(block, locale) {
       const pending = takePending(block, locale)
       const duration = pending ? Date.now() - pending.started : undefined
       if (pending) startedAt.delete(pending.key)
@@ -124,7 +125,7 @@ export function createShadowState(): ShadowState {
       upsert(requested, locale, {
         status: 'loaded',
         duration,
-        resolvedAs: resolvedAs === requested ? undefined : resolvedAs,
+        resolvedAs: block === requested ? undefined : block,
         error: undefined,
       })
     },
@@ -144,6 +145,15 @@ export function createShadowState(): ShadowState {
 
     blockUnloaded(block, locale) {
       upsert(block, locale, { status: 'unloaded', duration: undefined })
+
+      // Поддерево уходит целиком: и вложенные блоки, и те, что обслужил предок.
+      for (const row of blocks.values()) {
+        const loadedAs = row.resolvedAs ?? row.block
+        const covered = loadedAs === block || row.block.startsWith(`${block}.`)
+        if (row.locale === locale && row.status === 'loaded' && covered) {
+          upsert(row.block, locale, { status: 'unloaded', duration: undefined })
+        }
+      }
     },
 
     usageChanged(block, delta) {
@@ -202,7 +212,7 @@ export function createShadowState(): ShadowState {
 
     snapshot(instance, version, name) {
       // Словарь читается через `toRaw`: глубокое чтение `readonly(reactive())`
-      // стоит ~889 нс против 5 нс у обычного объекта (аудит, 3.4).
+      // стоит ~889 нс против 5 нс у обычного объекта.
       const raw = toRaw(instance.messages) as Record<Locale, MessageSchema>
       const messages: Record<Locale, Record<string, number>> = {}
 

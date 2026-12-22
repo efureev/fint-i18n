@@ -255,6 +255,35 @@ describe('оверлей', () => {
     expect(i18n.hooks.has('onTranslate')).toBe(false)
   })
 
+  it('размонтируется и после dispose() с открытой вкладкой метрик', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en' })
+    await settle()
+    clickButton(button => button.textContent?.startsWith('metrics') ?? false)
+    await settle()
+
+    i18n.dispose()
+    await settle()
+    unmount()
+
+    expect(document.getElementById(HOST_ID)).toBeNull()
+  })
+
+  it('горячая клавиша не срабатывает на другую букву латинской раскладки', async () => {
+    const devtools = createDevtools()
+    createFintI18n({ locale: 'en', plugins: [devtools] })
+
+    const unmount = await mountDevtoolsOverlay(devtools, { collapsed: true, locale: 'en' })
+    // Dvorak: на физической `KeyI` стоит `c`.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', code: 'KeyI', altKey: true }))
+    await settle()
+
+    expect(shadowText()).not.toContain('dictionary')
+    unmount()
+  })
+
   it('запускает и останавливает симуляцию кнопкой', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const devtools = createDevtools()
@@ -307,6 +336,43 @@ describe('оверлей', () => {
     expect(stop).toBeDefined()
 
     devtools.simulator.stop()
+    unmount()
+  })
+
+  it('свёрнутая панель не держит подписку метрик, развёрнутая — возобновляет', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en' })
+    const hotkey = () => window.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key: 'i', code: 'KeyI' }))
+
+    clickButton(button => button.textContent.trim().startsWith('metrics'))
+    await settle()
+    clickButton(button => button.textContent.trim() === '1/10')
+    expect(i18n.hooks.has('onTranslate')).toBe(true)
+
+    hotkey()
+    expect(i18n.hooks.has('onTranslate')).toBe(false)
+
+    hotkey()
+    expect(i18n.hooks.has('onTranslate')).toBe(true)
+    expect(devtools.metrics.snapshot().sampling).toBe(10)
+
+    unmount()
+    expect(i18n.hooks.has('onTranslate')).toBe(false)
+  })
+
+  it.each([
+    ['macOS: Alt превращает букву в мёртвую клавишу', 'Dead'],
+    ['кириллическая раскладка', 'ш'],
+  ])('хоткей срабатывает по физической клавише — %s', async (_, key) => {
+    const devtools = createDevtools()
+    createFintI18n({ locale: 'en', plugins: [devtools] })
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en', collapsed: true })
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key, code: 'KeyI' }))
+    await settle()
+
+    expect(document.getElementById(HOST_ID)!.shadowRoot!.querySelector('.panel')).not.toBeNull()
     unmount()
   })
 

@@ -370,7 +370,7 @@ function refresh() {
       simulating.value = props.devtools.simulator.active
     }
     catch {
-      // Инстанс освобождён — показываем последнее, что успели снять.
+      // Инстанс освобождён, снимать больше нечего — шаблон скажет об этом сам.
       snapshot.value = null
     }
   })
@@ -385,38 +385,55 @@ function toggle() {
   if (open.value) refresh()
 }
 
+let sampling = SAMPLING[0]
+
 /**
- * Сбор метрик живёт ровно столько, сколько открыта вкладка: подписка на
+ * Сбор метрик живёт ровно столько, сколько видна вкладка: подписка на
  * `onTranslate` стоит около 17 % к каждому переводу, и держать её «на всякий
  * случай» — плата ни за что.
  */
+function startMetrics() {
+  try {
+    props.devtools.metrics.enable({ sampling })
+  }
+  catch {
+    // Инстанс освобождён, считать больше нечего.
+    return
+  }
+
+  poll ??= setInterval(refresh, METRICS_POLL_MS)
+}
+
 function stopMetrics() {
   clearInterval(poll)
   poll = undefined
-  props.devtools.metrics.disable()
+
+  try {
+    props.devtools.metrics.disable()
+  }
+  catch {
+    // Инстанс освобождён — сбор остановлен вместе с ним.
+  }
 }
 
-function select(next: Tab) {
-  if (next === 'metrics') {
-    props.devtools.metrics.enable()
-    poll ??= setInterval(refresh, METRICS_POLL_MS)
-  }
-  else if (tab.value === 'metrics') {
-    stopMetrics()
-  }
+const metricsVisible = computed(() => open.value && tab.value === 'metrics')
 
+watch(metricsVisible, visible => (visible ? startMetrics() : stopMetrics()), { flush: 'sync' })
+
+function select(next: Tab) {
   tab.value = next
   refresh()
 }
 
 function sample(rate: number) {
-  props.devtools.metrics.disable()
-  props.devtools.metrics.enable({ sampling: rate })
+  sampling = rate
+  stopMetrics()
+  startMetrics()
   refresh()
 }
 
 onScopeDispose(() => {
-  if (tab.value === 'metrics') stopMetrics()
+  if (metricsVisible.value) stopMetrics()
 })
 
 defineExpose({ toggle })

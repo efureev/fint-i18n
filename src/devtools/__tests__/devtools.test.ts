@@ -124,6 +124,15 @@ describe('createDevtools: теневое состояние и лента', () =
     expect(snapshot.messages).toEqual({ en: { common: 1 } })
   })
 
+  it('считает набор плюральных форм одним ключом', () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+
+    i18n.mergeMessages('en', 'a', { files: { one: 'file', other: 'files' }, title: 'T' })
+
+    expect(devtools.snapshot().messages.en.a).toBe(2)
+  })
+
   it('дедуплицирует промахи и фолбэки: в ленте первый, в снимке счётчик', () => {
     const devtools = createDevtools()
     const i18n = createFintI18n({ locale: 'ru', fallbackLocale: 'en', plugins: [devtools] })
@@ -187,6 +196,58 @@ describe('createDevtools: отцепление', () => {
     for (const [method, original] of Object.entries(before)) {
       expect((i18n as any)[method]).toBe(original)
     }
+  })
+
+  it('не затирает чужую обёртку, поставленную поверх своей', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools], loaders: { en: { a: async () => ({ k: 'v' }) } } })
+    const ours = i18n.loadBlock
+    const foreign = vi.fn((block: string) => ours(block))
+    i18n.loadBlock = foreign
+
+    devtools.detach()
+    expect(i18n.loadBlock).toBe(foreign)
+
+    // Своя обёртка осталась в цепочке, но больше ничего не записывает.
+    const before = devtools.events.length
+    await i18n.loadBlock('a')
+    expect(i18n.t('a.k')).toBe('v')
+    expect(devtools.events).toHaveLength(before)
+  })
+
+  it('повторное подключение под чужой обёрткой не удваивает события', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools], loaders: { en: { a: async () => ({ t: 'A' }) } } })
+    const ours = i18n.loadBlock
+    i18n.loadBlock = (block, locale) => ours(block, locale)
+
+    devtools.detach()
+    devtools.install(i18n)
+    const before = devtools.events.length
+    await i18n.loadBlock('a')
+
+    expect(devtools.events.slice(before).filter(event => event.type === 'blockRequested')).toHaveLength(1)
+  })
+
+  it('выгрузка предка отмечает выгруженными все строки его поддерева', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [devtools],
+      loaders: {
+        en: {
+          'pages': async () => ({ a: { t: 'A' } }),
+          'pages.b': async () => ({ t: 'B' }),
+          'pagesOther': async () => ({ t: 'O' }),
+        },
+      },
+    })
+    await Promise.all(['pages.a', 'pages.b', 'pagesOther'].map(block => i18n.loadBlock(block)))
+
+    i18n.unloadBlock('pages')
+
+    const loaded = devtools.snapshot().blocks.filter(block => block.status === 'loaded')
+    expect(loaded.map(block => block.block)).toEqual(['pagesOther'])
   })
 
   it('снимает подписки: после detach лента не растёт', () => {
@@ -257,6 +318,22 @@ describe('createDevtools: мост в window', () => {
 
     b.dispose()
     expect(bridge()!.list()).toEqual([])
+  })
+
+  it('без имени отвечает последний подключённый инстанс', () => {
+    createFintI18n({ locale: 'en', plugins: [createDevtools(undefined, { name: 'old' })] })
+    createFintI18n({ locale: 'ru', plugins: [createDevtools(undefined, { name: 'new' })] })
+
+    expect(bridge()!.snapshot()?.name).toBe('new')
+  })
+
+  it('list() не называет инстансы, которые собрал сборщик мусора', () => {
+    const alive = createDevtools(undefined, { name: 'dead' })
+    createFintI18n({ locale: 'en', plugins: [alive] })
+    createFintI18n({ locale: 'en', plugins: [createDevtools(undefined, { name: 'live' })] })
+    ;(bridge()!.entries[0] as { ref: { deref: () => unknown } }).ref = { deref: () => undefined }
+
+    expect(bridge()!.list()).toEqual(['live'])
   })
 
   it('не публикуется, когда мост выключен опцией', () => {
