@@ -60,6 +60,9 @@ const isTree = value => !!value && typeof value === 'object' && !Array.isArray(v
 /** Блок `widgets` может лежать в `widgets.json` и в `widgets/*.json` сразу. */
 function mergeTree(target, source) {
   for (const [key, value] of Object.entries(source)) {
+    // Словарь приходит извне: по этому ключу слияние ушло бы в `Object.prototype`.
+    if (key === '__proto__') continue
+
     if (isTree(value) && isTree(target[key])) mergeTree(target[key], value)
     else target[key] = value
   }

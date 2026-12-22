@@ -61,6 +61,23 @@ describe('CLI через симлинк, как его ставит npm', () => 
     expect(status).toBe(1)
   })
 
+  it('check-messages не пускает __proto__ из словаря в прототип объектов', () => {
+    const files = { one: '{n} file', other: '{n} files' }
+    const cwd = project({
+      // Слияние двух файлов одного блока: загрязнённый прототип виден тем, что
+      // наборы плюральных форм перестают опознаваться.
+      'locales/en/widgets/alpha.json': { files },
+      'locales/en/widgets.json': '{ "title": "W", "__proto__": { "polluted": "yes" } }',
+      'locales/ru/widgets/alpha.json': { files: { one: 'a', few: 'b', many: 'c', other: 'd' } },
+      'locales/ru/widgets.json': { title: 'В' },
+    })
+
+    const { status, stdout } = run('fint-i18n-check-messages', cwd, 'locales')
+
+    expect(stdout).toContain('every key exists in every locale')
+    expect(status).toBe(0)
+  })
+
   it('codemod-plurals переписывает словарь', () => {
     const cwd = project({ 'locales/en/common.json': { files: 'one:{n} file | other:{n} files' } })
 
