@@ -210,6 +210,22 @@ describe('docs: plugins → creating a custom plugin', () => {
   })
 })
 
+describe('docs: blocks → a loader added to a loaded block', () => {
+  it('runs the reload example as written', async () => {
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { common: async () => ({ host: 'Host' }) } } })
+    const widgetLoaders = { en: { common: async () => ({ widget: 'Widget' }) } }
+    await i18n.loadBlock('common')
+
+    i18n.addLoaders(widgetLoaders)
+    await i18n.loadBlock('common')
+    expect(i18n.te('common.widget')).toBe(false)
+
+    i18n.unloadBlock('common')
+    await i18n.loadBlock('common')
+    expect([i18n.t('common.host'), i18n.t('common.widget')]).toEqual(['Host', 'Widget'])
+  })
+})
+
 describe('docs: api → the active item of a language switcher', () => {
   it('runs the getAvailableLocales example as written', async () => {
     const i18n = createFintI18n({

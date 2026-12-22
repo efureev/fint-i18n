@@ -6,7 +6,7 @@
 
 [Русская версия (Russian version)](./README.ru.md)
 
-Localization for Vue 3 that loads only the dictionary the current screen needs — in **5.8 KB** with **zero
+Localization for Vue 3 that loads only the dictionary the current screen needs — in **6.2 KB** with **zero
 runtime dependencies**.
 
 ## By the numbers
@@ -16,10 +16,10 @@ runtime dependencies**.
 
 | What you import                            | Cost       |
 |--------------------------------------------|------------|
-| `createFintI18n` + `t()`                   | **5.8 KB** |
-| + Vue layer: plugin, `useI18nScope`, `v-t` | **6.6 KB** |
-| + `n()` / `d()` formatting                 | **7.0 KB** |
-| + SSR snapshot and `PersistencePlugin`     | **7.8 KB** |
+| `createFintI18n` + `t()`                   | **6.2 KB** |
+| + Vue layer: plugin, `useI18nScope`, `v-t` | **7.0 KB** |
+| + `n()` / `d()` formatting                 | **7.4 KB** |
+| + SSR snapshot and `PersistencePlugin`     | **8.4 KB** |
 
 **Speed** — `yarn bench`, Apple M5 Pro, Node 26:
 

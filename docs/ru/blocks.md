@@ -261,6 +261,15 @@ const i18n = createFintI18n({
 - если loader внутри package уже массив, он flatten-ится в этот общий список;
 - при совпадении message keys побеждает последнее загруженное значение.
 
+> [!IMPORTANT]
+> `addLoaders()` не трогает уже загруженное: лоадер, добавленный загруженному блоку, сработает при следующей его загрузке. Чтобы получить его сообщения сразу, загрузите блок заново:
+
+```typescript
+i18n.addLoaders(widgetLoaders) // приносит ещё один лоадер для `common`
+i18n.unloadBlock('common')
+await i18n.loadBlock('common')
+```
+
 ## Жизненный цикл и память
 
 `useI18nScope` реализует механизм **Reference Counting** (подсчёт ссылок).

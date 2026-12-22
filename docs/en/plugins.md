@@ -93,7 +93,14 @@ interface BridgeOptions {
 
 #### Features
 - **Two-way Synchronization**: When the locale changes in `fint-i18n`, it automatically changes in `vue-i18n` and vice versa.
-- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`. A translation that `fint-i18n` took from `fallbackLocale` gives way to one that `vue-i18n` has in the current language, so a half-migrated screen does not turn English.
+- **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`. A translation that `fint-i18n` took from `fallbackLocale` gives way to one that `vue-i18n` has in the current language, so a half-migrated screen does not turn English. `te()` answers for `fint-i18n` dictionaries only and returns `false` for such a key.
+
+> [!IMPORTANT]
+> Both libraries register `$t`, `$i18n` and `v-t`, and the last one installed wins. Give `fint-i18n` names of its own, or the templates written for `vue-i18n` start calling it:
+
+```typescript
+installI18n(app, i18n, { globalInstall: false, directive: 'ft' }) // useFintI18n(), v-ft="..."
+```
 
 > [!IMPORTANT]
 > On installation the plugin applies the current `vue-i18n` locale. Together with `PersistencePlugin`, list `BridgePlugin` **first**: in the opposite order the locale of `vue-i18n` replaces the one restored from storage and is saved in its place.

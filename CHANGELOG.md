@@ -157,6 +157,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Docs
 
+- New in both languages: SSR together with `PersistencePlugin` and with `v-t` on an
+  element that has content, releasing a request's instance, `fint-i18n` next to
+  `vue-i18n`, `addLoaders()` for a block already loaded, exceptions in subscribers,
+  the names `beforeLoadBlock` and `afterLoadBlock` report.
 - Brought in line with the code in both languages: wildcard expansion after
   `addLoaders()`, the meaning of `retry.backoff`, `BridgeOptions.priority`,
   the formatter cache, the `onTranslate` payload, releasing subscriptions in

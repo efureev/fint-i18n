@@ -28,10 +28,14 @@ export async function render(url: string, locale: string) {
   const app = createSSRApp(App)
   installI18n(app, i18n)
 
-  const html = await renderToString(app)
-  const state = getSSRState(i18n)
+  try {
+    const html = await renderToString(app)
 
-  return { html, state }
+    return { html, state: getSSRState(i18n) }
+  }
+  finally {
+    i18n.dispose()
+  }
 }
 ```
 
@@ -43,6 +47,9 @@ then what the client will start with — `true` if the snapshot carries every bl
 of the scope. A block that failed on the server is rendered as still loading, and
 the client requests it again.
 
+`dispose()` matters when a plugin object outlives the request — one
+`BridgePlugin` declared at module level, for instance. Without it the plugin
+keeps every instance it was given.
 
 ## On the client
 
@@ -69,6 +76,15 @@ server already sent.
 - **The locale is not part of the snapshot.** It is application state: pass the
   same value to `createFintI18n()` on both sides. Carrying it twice would give
   two sources of truth for one fact.
+- **`PersistencePlugin` can break hydration.** It applies the locale saved in the
+  browser as soon as the instance is created, and the server knows nothing of
+  `localStorage`: if the two differ, the markup does not match. Keep the choice in
+  a cookie the server can read, or add the plugin after mounting:
+  `new PersistencePlugin().install(i18n)`.
+- **`v-t` on an element with content is not translated on the server.** Vue's
+  template compiler renders the content instead of asking the directive, so
+  `<span v-t="'a.b'">Loading</span>` is sent as `Loading` and gets its translation
+  on the client. Leave the element empty, or use `{{ $t('a.b') }}`.
 - **Escape the payload.** `getSSRState()` returns an object; serialising it into
   the page is the application's job. Escape `<` — a translation containing
   `</script>` would otherwise close the tag. Frameworks such as Nuxt do this for you.

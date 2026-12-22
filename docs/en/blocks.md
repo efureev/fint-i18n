@@ -258,6 +258,15 @@ Merge rules:
 - If a loader within a package is already an array, it is flattened into this common list.
 - In case of message key conflicts, the last loaded value wins.
 
+> [!IMPORTANT]
+> `addLoaders()` does not touch what is already loaded: a loader added to a loaded block runs on the block's next load. To get its messages right away, load the block again:
+
+```typescript
+i18n.addLoaders(widgetLoaders) // brings one more loader for `common`
+i18n.unloadBlock('common')
+await i18n.loadBlock('common')
+```
+
 ## Lifecycle and Memory
 
 `useI18nScope` implements a **Reference Counting** mechanism.

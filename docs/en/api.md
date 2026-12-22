@@ -499,6 +499,7 @@ type VTDirectiveValue = string | { path: string, params?: Record<string, any> };
 
 **SSR:**
 - The directive implements `getSSRProps`, so during server-side rendering it emits the translated text as `textContent`. Ensure the required blocks are loaded before rendering on the server (e.g. `await i18n.loadBlock(...)` / `loadUsedBlocks()`).
+- This works for an empty element only. If the element has content, Vue renders the content on the server and the translation appears on the client — see [Server-Side Rendering](./ssr.md#contract-and-limits).
 
 ---
 
@@ -620,7 +621,7 @@ import '@feugene/fint-i18n/vue/global-types'
 
 Messages are compiled to functions (no `new Function`, CSP-safe). Placeholder syntax:
 
-- `{name}` — substitutes a parameter. Names may contain letters, digits, `_`, `.` and `-`.
+- `{name}` — substitutes a parameter. Names may contain Latin letters, digits, `_`, `.` and `-`.
 - A missing or `null`/`undefined` parameter leaves the placeholder text as-is.
 - `{{` and `}}` — **escaping**: rendered as literal `{` and `}`.
 
