@@ -352,6 +352,19 @@ declare function getAvailableLocales(): Locale[];
 Чтение реактивно: вызов внутри `computed` или шаблона пересчитается, когда
 появится новая локаль.
 
+Регион, который обслуживают
+[лоадеры базового языка](./blocks.md#региональные-подтеги), отдельно не
+называется: при лоадерах для `en` и `ru` список и в `ru-RU` остаётся
+`['en', 'ru']`. Регион с собственными лоадерами в списке есть. Активный пункт
+ищите подбором, а не сравнением строк:
+
+```typescript
+import { negotiateLocale } from '@feugene/fint-i18n/core';
+
+const available = i18n.getAvailableLocales(); // ['en', 'ru']
+const active = negotiateLocale(i18n.locale.value, available); // 'ru' для 'ru-RU'
+```
+
 ### `te(key, locale?)`
 
 Есть ли перевод для ключа.

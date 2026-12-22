@@ -209,3 +209,18 @@ describe('docs: plugins → creating a custom plugin', () => {
     log.mockRestore()
   })
 })
+
+describe('docs: api → the active item of a language switcher', () => {
+  it('runs the getAvailableLocales example as written', async () => {
+    const i18n = createFintI18n({
+      locale: 'ru-RU',
+      loaders: { en: { common: async () => ({ k: 'v' }) }, ru: { common: async () => ({ k: 'в' }) } },
+    })
+    await i18n.loadBlock('common')
+
+    const available = i18n.getAvailableLocales()
+    const active = negotiateLocale(i18n.locale.value, available)
+
+    expect([available, active]).toEqual([['en', 'ru'], 'ru'])
+  })
+})

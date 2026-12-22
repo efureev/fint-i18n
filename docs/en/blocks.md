@@ -177,6 +177,8 @@ registered for `ru-RU`, the same rule as for parent and child blocks.
 registered for.** Above, the dictionary lands in `messages['ru-RU']`. That is
 deliberate: `Intl` receives the full tag, so plural rules, dates and numbers keep
 their regional form — `en-GB` must not start formatting dates the American way.
+[`getAvailableLocales()`](./api.md#getavailablelocales) still lists `ru` alone, so
+a language switcher does not grow a second Russian.
 
 > [!NOTE]
 > The flip side is memory: an application that genuinely uses both `ru` and

@@ -142,7 +142,8 @@ function matches(value: string, filter: string): boolean {
 export function buildTree(devtools: FintI18nDevtools, filter: string): Node[] {
   const snapshot = devtools.snapshot()
 
-  const locales: Node[] = snapshot.availableLocales
+  // Словарь региона, привезённый лоадерами базовой локали, среди доступных не числится.
+  const locales: Node[] = [...new Set([...snapshot.availableLocales, ...Object.keys(snapshot.messages)])]
     .filter(locale => matches(locale, filter))
     .map(locale => ({
       id: `locale:${locale}`,

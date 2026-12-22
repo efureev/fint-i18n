@@ -304,6 +304,18 @@ declare function getAvailableLocales(): Locale[];
 Reading is reactive: called inside a `computed` or a template, it recomputes when
 a new locale appears.
 
+A region served by [the loaders of its base language](./blocks.md#regional-subtags)
+is not listed separately: with loaders for `en` and `ru`, the list stays
+`['en', 'ru']` in `ru-RU` too. A region with loaders of its own is listed. To mark
+the active item, match the current locale instead of comparing strings:
+
+```typescript
+import { negotiateLocale } from '@feugene/fint-i18n/core';
+
+const available = i18n.getAvailableLocales(); // ['en', 'ru']
+const active = negotiateLocale(i18n.locale.value, available); // 'ru' for 'ru-RU'
+```
+
 ### `te(key, locale?)`
 
 Whether a translation exists.

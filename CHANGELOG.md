@@ -20,6 +20,11 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- **`getAvailableLocales()` no longer lists a region next to the locale that serves
+  it.** With loaders for `en` and `ru`, loading a block in `ru-RU` put a second
+  Russian into the language switcher. A region with loaders of its own, or whose
+  base language has none, is still listed. To highlight the current item, use
+  `negotiateLocale(locale, available)`.
 - **An exception in a hook subscriber no longer breaks what it was watching.** An
   `onLocaleChange` handler that threw rejected `setLocale()` after the switch had
   happened, `onRetry` cancelled the remaining attempts, `afterLoadBlock` failed a

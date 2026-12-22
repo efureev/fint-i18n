@@ -460,6 +460,16 @@ describe('оверлей: то, ради чего панель держат от
     unmount()
   })
 
+  it('словарь региона виден, хотя отдельной локалью он не считается', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'ru-RU', plugins: [devtools], loaders: { ru: { a: async () => ({ k: 'Т' }) } } })
+    await i18n.loadBlock('a')
+    const unmount = await openDictionary(devtools)
+
+    expect([...shadow().querySelectorAll('.body th')].map(th => th.textContent)).toEqual(['key', 'ru', 'ru-RU'])
+    unmount()
+  })
+
   it('после Enter фокус остаётся в ячейке', async () => {
     const devtools = createDevtools()
     createFintI18n({ locale: 'en', plugins: [devtools] }).mergeMessages('en', 'common', { hello: 'Hello' })

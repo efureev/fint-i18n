@@ -262,4 +262,16 @@ describe('мост к Vue Devtools', () => {
 
     expect(payload).toMatchObject({ rootNodes: [], state: {} })
   })
+
+  it('показывает и локаль, чей словарь привезли лоадеры базовой', async () => {
+    const { i18n } = await setup()
+    i18n.addLoaders({ ru: { extra: async () => ({ k: 'v' }) } })
+    await i18n.loadBlock('extra', 'ru-RU')
+
+    const payload: any = { inspectorId: 'fint-i18n', filter: '' }
+    hoisted.captured.on.tree(payload)
+
+    const locales = payload.rootNodes.find((node: any) => node.id === 'locales')
+    expect(locales.children.map((node: any) => node.label)).toContain('ru-RU')
+  })
 })

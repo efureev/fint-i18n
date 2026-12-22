@@ -187,6 +187,27 @@ describe('getAvailableLocales', () => {
     expect(i18n.getAvailableLocales().sort()).toEqual(['en', 'fr'])
   })
 
+  it('does not list a region next to the locale whose loaders serve it', async () => {
+    const loaders = { en: { a: async () => ({}) }, ru: { a: async () => ({ k: 'v' }) } }
+    const i18n = createFintI18n({ locale: 'ru-RU', loaders })
+
+    await i18n.loadBlock('a')
+
+    expect(Object.keys(i18n.messages)).toEqual(['ru-RU'])
+    expect(i18n.getAvailableLocales()).toEqual(['en', 'ru'])
+  })
+
+  it('lists a region that has loaders of its own or nobody else to serve it', () => {
+    const i18n = createFintI18n({
+      locale: 'en',
+      loaders: { 'en': { a: async () => ({}) }, 'en-GB': { a: async () => ({}) } },
+    })
+    i18n.mergeMessages('de', 'a', { k: 'v' })
+    i18n.mergeMessages('de-AT', 'a', { k: 'v' })
+
+    expect(i18n.getAvailableLocales()).toEqual(['en', 'en-GB', 'de', 'de-AT'])
+  })
+
   it('picks up locales added by addLoaders', () => {
     const i18n = createFintI18n({ locale: 'en', loaders: { en: { a: async () => ({}) } } })
 

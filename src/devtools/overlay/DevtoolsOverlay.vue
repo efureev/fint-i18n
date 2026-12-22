@@ -449,10 +449,15 @@ onScopeDispose(() => {
 
 defineExpose({ toggle })
 
+// Словарь региона, привезённый лоадерами базовой локали, среди доступных не числится.
+const locales = computed(() => snapshot.value
+  ? [...new Set([...snapshot.value.availableLocales, ...Object.keys(snapshot.value.messages)])]
+  : [])
+
 // Словарь и метрики собираются только на своей вкладке: пока она закрыта, число
 // неизвестно, и ноль на его месте был бы неправдой.
 const counts = computed(() => ({
-  locales: snapshot.value?.availableLocales.length ?? 0,
+  locales: locales.value.length,
   blocks: snapshot.value?.blocks.length ?? 0,
   dictionary: tab.value === 'dictionary' ? dictionary.value.length : undefined,
   missing: (snapshot.value?.missingKeys.length ?? 0) + (snapshot.value?.fallbacks.length ?? 0),
@@ -485,8 +490,6 @@ const visibleEvents = computed(() => {
   const needle = filter.value.trim().toLowerCase()
   return needle ? events.value.filter(event => event.type.toLowerCase().includes(needle)) : events.value
 })
-
-const locales = computed(() => snapshot.value?.availableLocales ?? [])
 
 function time(at: number): string {
   return new Date(at).toLocaleTimeString()

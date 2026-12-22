@@ -3,6 +3,7 @@ import { compileTemplate, type MessageFunction } from './compiler'
 import { HookManager, warn } from './hooks'
 import { isBlockPattern, LocaleLoaderRegistry } from './loader-registry'
 import { deepMerge, ensureBranch, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
+import { tagChain } from './negotiate'
 import { compilePluralForms, isPluralForms } from './plural'
 import { normalizeTranslateParams } from './translate-params'
 import type { FintI18nOptions, FintI18nPlugin, Locale, LocaleBlockLoader, LocaleLoaderSource, MessageKey, MessageNamespace, MessageSchema, MessageSchemaConstraint, MessageValue, RetryOptions, TranslateOptions } from './types'
@@ -216,15 +217,17 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
    * смержены. Отличается от `getKnownLocales()` ровно этим вторым слагаемым —
    * приложение, задающее словари через `mergeMessages()`, лоадеров не имеет.
    *
+   * Регион, который обслуживают лоадеры базовой локали, отдельно не называется:
+   * загрузка блока для `ru-RU` добавила бы в переключатель второй русский.
+   *
    * Чтение реактивно: вызов внутри `computed`/рендера пересчитается, когда
    * появится новая локаль.
    */
   public getAvailableLocales = (): Locale[] => {
-    const locales = new Set<Locale>(this.knownLocalesRef.value)
+    const known = this.knownLocalesRef.value
+    const merged = Object.keys(this.messagesStore).filter(locale => !tagChain(locale).some(tag => known.includes(tag)))
 
-    for (const locale in this.messagesStore) locales.add(locale)
-
-    return [...locales]
+    return [...known, ...merged]
   }
 
   /**

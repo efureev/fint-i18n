@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { negotiateLocale } from '@feugene/fint-i18n/core'
 import { useFintI18n } from '@feugene/fint-i18n/vue'
 
 const i18n = useFintI18n()
@@ -17,6 +18,9 @@ const locales = computed(() => i18n.getAvailableLocales().map((code) => {
 
   return { code, label: code.toUpperCase(), native: display.of(code) ?? code }
 }))
+
+// Восстановленная `ru-RU` работает на словаре `ru` — подсветить нужно его.
+const current = computed(() => negotiateLocale(locale.value, i18n.getAvailableLocales()))
 
 async function select(code: string) {
   if (code === locale.value || pending.value) return
@@ -43,10 +47,10 @@ async function select(code: string) {
       type="button"
       :data-test="`locale-${item.code}`"
       :title="item.native"
-      :aria-pressed="item.code === locale"
+      :aria-pressed="item.code === current"
       :disabled="pending !== null"
       class="relative rounded-lg px-3 py-1.5 text-sm font-semibold tracking-wide transition disabled:cursor-default"
-      :class="item.code === locale
+      :class="item.code === current
         ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
         : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'"
       @click="select(item.code)"

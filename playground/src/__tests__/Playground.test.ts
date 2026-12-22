@@ -26,9 +26,9 @@ const settleUi = async (cycles = 3) => {
   }
 }
 
-const mountPlayground = async () => {
+const mountPlayground = async (locale = 'en') => {
   const i18n = createFintI18n({
-    locale: 'en',
+    locale,
     fallbackLocale: 'en',
     loaders,
   })
@@ -95,6 +95,14 @@ describe('Playground', () => {
 
     // Подпись — язык на самом себе: её ищет тот, кто текущего языка не знает.
     expect(wrapper.get('[data-test="locale-es"]').attributes('title')).toBe('español')
+  })
+
+  it('marks the language of a regional locale instead of adding a button for it', async () => {
+    const { wrapper } = await mountPlayground('ru-RU')
+
+    expect(wrapper.text()).toContain('Добро пожаловать, Senior Developer!')
+    expect(wrapper.findAll('[data-test^="locale-"]').map(button => button.text())).toEqual(['EN', 'RU', 'ES'])
+    expect(wrapper.get('[data-test="locale-ru"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('loads lazy and nested blocks', async () => {
