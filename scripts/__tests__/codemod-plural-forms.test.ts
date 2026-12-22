@@ -77,7 +77,7 @@ describe('analyseString: refuses to guess', () => {
     expect(result.reason).toBe('positional')
     // Ни счётчика, ни совпадения числа веток с категориями — подсказка была бы шумом.
     expect(result.suggestion).toBeNull()
-    expect(result.note).toContain('обычный текст')
+    expect(result.note).toContain('ordinary text')
   })
 
   it('offers a suggestion when the shape actually looks plural', () => {
