@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, extname, join, relative, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import process from 'node:process'
-import { pluralCategories } from './codemod-plural-forms.mjs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { isEntry, pluralCategories, readJson } from './codemod-plural-forms.mjs'
 
 /**
  * Проверка словарей: расхождение локалей, полнота плюральных форм и
@@ -29,7 +30,7 @@ function isPluralForms(value) {
 
   let keys = 0
   for (const key in value) {
-    if (!CATEGORIES.has(key) && !EXACT_KEY.test(key)) return false
+    if ((!CATEGORIES.has(key) && !EXACT_KEY.test(key)) || typeof value[key] !== 'string') return false
     keys++
   }
 
@@ -54,6 +55,16 @@ function collectMessageKeys(tree, prefix = '', into = new Map()) {
 
 // ---------------------------------------------------------------- словари
 
+const isTree = value => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/** Блок `widgets` может лежать в `widgets.json` и в `widgets/*.json` сразу. */
+function mergeTree(target, source) {
+  for (const [key, value] of Object.entries(source)) {
+    if (isTree(value) && isTree(target[key])) mergeTree(target[key], value)
+    else target[key] = value
+  }
+}
+
 function readLocales(dir) {
   const locales = new Map()
 
@@ -69,9 +80,7 @@ function readLocales(dir) {
         // Имя блока — путь от каталога локали, а не basename: файл
         // `widgets/alpha.json` регистрируется как блок `widgets.alpha`.
         const segments = relative(full, file).replace(/\.json$/, '').split(sep)
-        let node = tree
-        for (const segment of segments.slice(0, -1)) node = (node[segment] ??= {})
-        node[segments[segments.length - 1]] = JSON.parse(readFileSync(file, 'utf8'))
+        mergeTree(tree, segments.reduceRight((node, segment) => ({ [segment]: node }), readJson(file)))
       }
 
       locales.set(entry, tree)
@@ -79,7 +88,7 @@ function readLocales(dir) {
     }
 
     if (extname(entry) === '.json') {
-      locales.set(basename(entry, '.json'), JSON.parse(readFileSync(full, 'utf8')))
+      locales.set(basename(entry, '.json'), readJson(full))
     }
   }
 
@@ -142,13 +151,26 @@ const SCOPE_FNS = new Set(['useI18nScope', 'useI18nScopeSync'])
  * проекта через `npx`, и тащить туда `typescript` ради проверки словарей
  * неправильно. Он там почти всегда уже есть — а если нет, ошибка должна
  * называть пакет, а не падать стеком модулей.
+ *
+ * Ищется сначала из проекта, а не рядом со скриптом: пакет, подключённый
+ * ссылкой, лежит вне проекта, и подъём от него до парсера не доходит.
  */
 async function loadParser(name, purpose) {
   try {
-    return await import(name)
+    const module = await import(findInProject(name) ?? name)
+    return module.default ?? module
   }
   catch {
-    throw new Error(`Для разбора ${purpose} нужен пакет "${name}". Установите его: npm i -D ${name}`)
+    throw new Error(`Parsing ${purpose} files needs the "${name}" package. Install it: npm i -D ${name}`)
+  }
+}
+
+function findInProject(name) {
+  try {
+    return pathToFileURL(createRequire(join(process.cwd(), 'index.js')).resolve(name)).href
+  }
+  catch {
+    return undefined
   }
 }
 
@@ -161,7 +183,7 @@ async function loadParser(name, purpose) {
  * `prefix: true`.
  */
 async function extractFromScript(code, fileName, acc) {
-  const ts = (await loadParser('typescript', '.ts/.js')).default
+  const ts = await loadParser('typescript', '.ts/.js')
   const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true)
 
   const literal = node => node && ts.isStringLiteralLike(node) && !ts.isTemplateExpression(node)
@@ -329,45 +351,45 @@ async function run(argv) {
   const { messagesDir, sources, allow, strict } = parseArgs(argv)
 
   if (!messagesDir) {
-    console.error('Usage: node scripts/check-messages.mjs <locales dir> [--source <dir>] [--allow <key>] [--strict]')
+    console.error('Usage: fint-i18n-check-messages <locales dir> [--source <dir>]… [--allow <key>]… [--strict]')
     return 1
   }
 
   const locales = readLocales(messagesDir)
   if (locales.size === 0) {
-    console.error(`\u2717 ${messagesDir}: локали не найдены`)
+    console.error(`\u2717 ${messagesDir}: no locales found`)
     return 1
   }
 
-  console.log(`Словари: ${[...locales.keys()].join(', ')} (${relative(process.cwd(), messagesDir) || messagesDir})\n`)
+  console.log(`Dictionaries: ${[...locales.keys()].join(', ')} (${relative(process.cwd(), messagesDir) || messagesDir})\n`)
 
   let failed = false
 
   const parity = checkLocaleParity(locales).filter(problem => !allow.has(problem.key))
   if (parity.length === 0) {
-    console.log('\u2713 наборы ключей во всех локалях совпадают')
+    console.log('\u2713 every key exists in every locale')
   }
   else {
     failed = true
-    console.log(`\u2717 ключи есть не во всех локалях (${parity.length}):`)
-    for (const { key, missing } of parity) console.log(`    ${key} — нет в: ${missing.join(', ')}`)
-    console.log('    намеренную асимметрию разрешайте флагом --allow <key>')
+    console.log(`\u2717 keys missing from some locales (${parity.length}):`)
+    for (const { key, missing } of parity) console.log(`    ${key} — missing in: ${missing.join(', ')}`)
+    console.log('    declare a deliberate asymmetry with --allow <key>')
   }
 
   const plurals = checkPluralCompleteness(locales)
   if (plurals.length === 0) {
-    console.log('\u2713 наборы плюральных форм покрывают категории своих локалей')
+    console.log('\u2713 plural form sets cover the categories of their locales')
   }
   else {
     failed = true
-    console.log(`\u2717 неполные наборы плюральных форм (${plurals.length}):`)
+    console.log(`\u2717 incomplete plural form sets (${plurals.length}):`)
     for (const { locale, key, missing } of plurals) {
-      console.log(`    ${locale}: ${key} — нет форм: ${missing.join(', ')}`)
+      console.log(`    ${locale}: ${key} — missing forms: ${missing.join(', ')}`)
     }
   }
 
   if (sources.length === 0) {
-    console.log('\nИсходники не заданы (--source) — проверки по коду пропущены.')
+    console.log('\nNo sources given (--source) — the code checks were skipped.')
     return failed ? 1 : 0
   }
 
@@ -385,36 +407,40 @@ async function run(argv) {
   const unused = [...known].filter(key => !covered(key) && !allow.has(key)).sort()
 
   if (missing.length === 0) {
-    console.log(`\u2713 все ключи из кода есть в словарях (проверено ${probes.length})`)
+    console.log(`\u2713 every key used in code exists in the dictionaries (${probes.length} checked)`)
   }
   else {
     failed = true
-    console.log(`\u2717 ключи есть в коде, но не в словарях (${missing.length}):`)
+    console.log(`\u2717 keys used in code but missing from the dictionaries (${missing.length}):`)
     for (const key of missing) console.log(`    ${key}`)
   }
 
   // «Неиспользуемый» — вывод ненадёжный: ключ мог быть собран динамически.
   // Поэтому по умолчанию это отчёт, а не ошибка.
   if (unused.length === 0) {
-    console.log('\u2713 неиспользуемых ключей не найдено')
+    console.log('\u2713 no unused keys found')
   }
   else {
-    console.log(`${strict ? '\u2717' : '?'} ключи есть в словарях, но не найдены в коде (${unused.length}):`)
+    console.log(`${strict ? '\u2717' : '?'} keys in the dictionaries but not found in code (${unused.length}):`)
     for (const key of unused) console.log(`    ${key}`)
     if (strict) failed = true
   }
 
   if (dynamic.length > 0) {
-    console.log(`\n! ключи, собранные динамически (${dynamic.length}) — из-за них список неиспользуемых неполон:`)
+    console.log(`\n! keys assembled dynamically (${dynamic.length}) — the unused list is incomplete because of them:`)
     for (const entry of dynamic.slice(0, 10)) console.log(`    ${entry.replace(process.cwd() + sep, '')}`)
-    if (dynamic.length > 10) console.log(`    …и ещё ${dynamic.length - 10}`)
+    if (dynamic.length > 10) console.log(`    …and ${dynamic.length - 10} more`)
   }
 
   return failed ? 1 : 0
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  process.exit(await run(process.argv.slice(2)))
+// `exitCode`, а не `exit()`: тот обрывает вывод, который канал ещё не принял.
+if (isEntry(import.meta.url)) {
+  process.exitCode = await run(process.argv.slice(2)).catch((error) => {
+    console.error(`✗ ${error.message}`)
+    return 1
+  })
 }
 
 export { collectMessageKeys, isPluralForms }

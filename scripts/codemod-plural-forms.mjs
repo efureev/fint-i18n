@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
@@ -19,6 +19,25 @@ import process from 'node:process'
 const PLURAL_LABEL = /^(zero|one|two|few|many|other|=-?\d+(?:\.\d+)?)\s*:\s*/
 const CANONICAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other']
 const LOCALE_TAG = /^[a-z]{2,3}(?:[-_][A-Za-z0-9]+)*$/
+
+/**
+ * Запущен ли модуль как программа. npm ставит `bin` симлинком: в `argv[1]`
+ * приходит путь к нему, а в `import.meta.url` — к настоящему файлу, поэтому без
+ * `realpath` утилита под `npx` молча завершалась бы с кодом 0.
+ */
+export function isEntry(moduleUrl) {
+  return !!process.argv[1] && moduleUrl === pathToFileURL(realpathSync(process.argv[1])).href
+}
+
+/** Ошибка разбора без имени файла в каталоге из сотни словарей бесполезна. */
+export function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  }
+  catch (error) {
+    throw new Error(`${file}: ${error.message}`)
+  }
+}
 
 /** Разбор веток по правилам 0.4.0: `||` — экранированный литеральный `|`. */
 export function splitBranches(template) {
@@ -81,8 +100,8 @@ export function analyseString(value, locale) {
     return {
       action: 'review',
       reason: 'escaped-pipe',
-      note: 'Строка содержит `||`. В 0.4.0 это выводилось как один `|`, теперь выведется как два. '
-        + 'Решите, что имелось в виду, и запишите символ буквально.',
+      note: 'The string contains `||`. In 0.4.0 it rendered as a single `|`, now it renders as two. '
+        + 'Decide what was meant and write the character literally.',
       suggestion: branches[0],
     }
   }
@@ -101,8 +120,8 @@ export function analyseString(value, locale) {
       return {
         action: 'review',
         reason: 'positional',
-        note: `Похоже на обычный текст: веток ${branches.length}, категорий у "${locale}" — ${categories.length}, `
-          + 'плейсхолдера счётчика нет. Скорее всего, оставить как есть.',
+        note: `Looks like ordinary text: ${branches.length} branches, "${locale}" has ${categories.length} categories, `
+          + 'no counter placeholder. Most likely leave as is.',
         suggestion: null,
       }
     }
@@ -115,9 +134,9 @@ export function analyseString(value, locale) {
     return {
       action: 'review',
       reason: 'positional',
-      note: `Формы без меток: веток ${branches.length}, категорий у "${locale}" — ${categories.length}`
-        + `${hasCounter ? ', плейсхолдер счётчика есть' : ''}. `
-        + 'Если это плюрализация — подставьте объект ниже; если `|` был просто символом — оставьте строку как есть.',
+      note: `Unlabelled forms: ${branches.length} branches, "${locale}" has ${categories.length} categories`
+        + `${hasCounter ? ', there is a counter placeholder' : ''}. `
+        + 'If this is a plural, paste the object below; if `|` was just a character, leave the string as is.',
       suggestion: orderForms(forms),
     }
   }
@@ -126,7 +145,7 @@ export function analyseString(value, locale) {
     return {
       action: 'review',
       reason: 'partial-labels',
-      note: 'Размечена только часть веток — неразмеченные в 0.4.0 были недостижимы. Восстановите намерение вручную.',
+      note: 'Only some branches are labelled — the unlabelled ones were unreachable in 0.4.0. Reconstruct the intent by hand.',
       suggestion: null,
     }
   }
@@ -145,7 +164,7 @@ export function analyseString(value, locale) {
     action: 'convert',
     value: ordered,
     warning: missing.length > 0
-      ? `нет форм для категорий локали "${locale}": ${missing.join(', ')}`
+      ? `no forms for these categories of "${locale}": ${missing.join(', ')}`
       : null,
   }
 }
@@ -175,7 +194,7 @@ export function migrateTree(tree, locale, options = {}) {
           out[key] = result.value
         }
         else if (result.reason === 'positional' && options.positional && result.suggestion) {
-          converted.push({ key: keyPath, from: value, to: result.suggestion, warning: 'принято по флагу --positional' })
+          converted.push({ key: keyPath, from: value, to: result.suggestion, warning: 'accepted because of --positional' })
           out[key] = result.suggestion
         }
         else {
@@ -242,7 +261,7 @@ function main(argv) {
   const localeArg = argv.find(a => a.startsWith('--locale='))?.slice('--locale='.length)
 
   if (paths.length === 0) {
-    console.error('Usage: node scripts/codemod-plural-forms.mjs <paths...> [--write] [--locale=ru] [--positional]')
+    console.error('Usage: fint-i18n-codemod-plurals <paths…> [--write] [--locale=ru] [--positional]')
     return 1
   }
 
@@ -257,7 +276,7 @@ function main(argv) {
     const locale = inferLocale(file, localeArg)
 
     if (!locale) {
-      console.error(`✗ ${shown}: не удалось определить локаль по пути, передайте --locale=<tag>`)
+      console.error(`✗ ${shown}: cannot infer the locale from the path, pass --locale=<tag>`)
       failed = true
       continue
     }
@@ -269,7 +288,7 @@ function main(argv) {
       parsed = JSON.parse(source)
     }
     catch (error) {
-      console.error(`✗ ${shown}: невалидный JSON — ${error.message}`)
+      console.error(`✗ ${shown}: invalid JSON — ${error.message}`)
       failed = true
       continue
     }
@@ -277,12 +296,12 @@ function main(argv) {
     const { tree, converted, review } = migrateTree(parsed, locale, { positional })
     if (converted.length === 0 && review.length === 0) continue
 
-    console.log(`\n${shown}  (локаль: ${locale})`)
+    console.log(`\n${shown}  (locale: ${locale})`)
 
     for (const item of converted) {
       console.log(`  ✓ ${item.key}`)
-      console.log(`      было:  ${JSON.stringify(item.from)}`)
-      console.log(`      стало: ${JSON.stringify(item.to)}`)
+      console.log(`      before: ${JSON.stringify(item.from)}`)
+      console.log(`      after:  ${JSON.stringify(item.to)}`)
       if (item.warning) console.log(`      ! ${item.warning}`)
     }
 
@@ -290,7 +309,7 @@ function main(argv) {
       console.log(`  ? ${item.key}  [${item.reason}]`)
       console.log(`      ${JSON.stringify(item.value)}`)
       console.log(`      ${item.note}`)
-      if (item.suggestion) console.log(`      вариант: ${JSON.stringify(item.suggestion)}`)
+      if (item.suggestion) console.log(`      suggestion: ${JSON.stringify(item.suggestion)}`)
     }
 
     totalConverted += converted.length
@@ -301,17 +320,23 @@ function main(argv) {
     }
   }
 
-  console.log(`\nФайлов просмотрено: ${files.length}`)
-  console.log(`Сконвертировано автоматически: ${totalConverted}${write ? ' (записано)' : ' (пробный прогон, файлы не тронуты)'}`)
-  console.log(`Требует решения: ${totalReview}`)
+  console.log(`\nFiles scanned: ${files.length}`)
+  console.log(`Converted automatically: ${totalConverted}${write ? ' (written)' : ' (dry run, no files touched)'}`)
+  console.log(`Needs a decision: ${totalReview}`)
 
   if (!write && totalConverted > 0) {
-    console.log('\nПовторите с --write, чтобы применить.')
+    console.log('\nRun again with --write to apply.')
   }
 
   return failed ? 1 : 0
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  process.exit(main(process.argv.slice(2)))
+if (isEntry(import.meta.url)) {
+  try {
+    process.exitCode = main(process.argv.slice(2))
+  }
+  catch (error) {
+    console.error(`✗ ${error.message}`)
+    process.exitCode = 1
+  }
 }

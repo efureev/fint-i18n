@@ -44,7 +44,8 @@ fint-i18n-check-messages <locales dir> [--source <dir>]… [--allow <key>]… [-
 ```
 
 The locales directory is either `<locale>/*.json` (nested folders become dotted
-block names: `widgets/alpha.json` → `widgets.alpha`) or a flat `<locale>.json`.
+block names: `widgets/alpha.json` → `widgets.alpha`; `widgets.json` next to that
+folder is merged into the same block) or a flat `<locale>.json`.
 
 ### Locale parity
 
@@ -173,8 +174,8 @@ codemod refuses to guess and reports instead:
 
 ```
 ? table.header  [positional]
-    "Name | Email"
-    Looks like ordinary text: 2 branches, "en" has 2 categories, no counter
+    "Name | Email | Role"
+    Looks like ordinary text: 3 branches, "en" has 2 categories, no counter
     placeholder. Most likely leave as is.
 ```
 

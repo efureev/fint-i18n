@@ -30,6 +30,12 @@ describe('collectMessageKeys', () => {
     expect(keys).toEqual(['files'])
   })
 
+  it('walks a namespace whose keys merely look like form keys', () => {
+    const keys = collectMessageKeys({ tabs: { one: { title: 'First' }, other: { title: 'Rest' } } })
+
+    expect([...keys.keys()]).toEqual(['tabs.one.title', 'tabs.other.title'])
+  })
+
   it('recognises exact-value forms as part of the set', () => {
     expect(isPluralForms({ '=0': 'none', 'one': 'a', 'other': 'b' })).toBe(true)
     expect(isPluralForms({ one: 'a', title: 'b' })).toBe(false)

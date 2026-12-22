@@ -44,8 +44,8 @@ fint-i18n-check-messages <каталог локалей> [--source <катало
 ```
 
 Каталог локалей устроен либо как `<локаль>/*.json` (вложенные папки становятся
-именами блоков в dot-нотации: `widgets/alpha.json` → `widgets.alpha`), либо как
-плоский `<локаль>.json`.
+именами блоков в dot-нотации: `widgets/alpha.json` → `widgets.alpha`; `widgets.json` рядом
+с такой папкой вливается в тот же блок), либо как плоский `<локаль>.json`.
 
 ### Совпадение локалей
 
@@ -71,8 +71,8 @@ npx fint-i18n-check-messages src/i18n/locales --allow legal.usDisclaimer
 подставляет запасную форму.
 
 ```
-✗ неполные наборы плюральных форм (1):
-    ru: cart.items — нет форм: few, many
+✗ incomplete plural form sets (1):
+    ru: cart.items — missing forms: few, many
 ```
 
 Ключи точных значений (`=0`, `=1`) в покрытие не засчитываются и его не ломают.
@@ -101,7 +101,7 @@ npx fint-i18n-check-messages src/i18n/locales --allow legal.usDisclaimer
 оценить полноту списка:
 
 ```
-! ключи, собранные динамически (2) — из-за них список неиспользуемых неполон:
+! keys assembled dynamically (2) — the unused list is incomplete because of them:
     src/components/Widget.vue: t(`widgets.${id}.title`…)
 ```
 
@@ -177,8 +177,8 @@ fint-i18n-codemod-plurals <пути…> [--write] [--locale=ru] [--positional]
 ```
 ? table.header  [positional]
     "Имя | Почта"
-    Похоже на обычный текст: веток 2, категорий у "ru" — 4, плейсхолдера
-    счётчика нет. Скорее всего, оставить как есть.
+    Looks like ordinary text: 2 branches, "ru" has 4 categories, no counter
+    placeholder. Most likely leave as is.
 ```
 
 Там, где строка на формы всё-таки похожа — есть плейсхолдер `{n}`/`{count}` либо
