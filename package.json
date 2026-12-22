@@ -23,6 +23,7 @@
   "type": "module",
   "files": [
     "dist",
+    "!dist/analysis",
     "scripts/check-messages.mjs",
     "scripts/codemod-plural-forms.mjs",
     "LICENSE",

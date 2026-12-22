@@ -7,6 +7,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **The package no longer carries `dist/analysis`**, the results of our own benchmarks.
+
 ## [0.10.0] — 2026-12-22
 
 ### Security
