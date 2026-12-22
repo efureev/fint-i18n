@@ -67,6 +67,10 @@ export function warn(
   console.warn(`[fint-i18n] ${message}`)
 }
 
+function logHookError(name: string, error: unknown): void {
+  console.error(`[fint-i18n] Error in ${name} hook:`, error)
+}
+
 export class HookManager {
   private hooks: Map<keyof FintI18nHooks, HookFn[]> = new Map()
 
@@ -80,7 +84,13 @@ export class HookManager {
       this.hooks.set(name, [fn])
     }
 
-    return () => this.off(name, fn)
+    // Повторная отписка сняла бы чужую подписку с той же функцией.
+    let active = true
+
+    return () => {
+      if (active) this.off(name, fn)
+      active = false
+    }
   }
 
   has<K extends keyof FintI18nHooks>(name: K): boolean {
@@ -107,7 +117,8 @@ export class HookManager {
     }
   }
 
-  emit<K extends keyof FintI18nHooks>(name: K, arg: HookPayload<K>): Promise<HookPayload<K>> {
+  /** С `isolate` ошибка подписчика остаётся его ошибкой — как в `emitSync()`. */
+  emit<K extends keyof FintI18nHooks>(name: K, arg: HookPayload<K>, isolate = false): Promise<HookPayload<K>> {
     const hooks = this.hooks.get(name)
     if (!hooks || hooks.length === 0) return Promise.resolve(arg)
 
@@ -116,9 +127,15 @@ export class HookManager {
 
     const runHooks = async () => {
       for (const hook of hookQueue) {
-        const result = await hook(currentArg)
-        if (result !== undefined) {
-          currentArg = result
+        try {
+          const result = await hook(currentArg)
+          if (result !== undefined) {
+            currentArg = result
+          }
+        }
+        catch (error) {
+          if (!isolate) throw error
+          logHookError(name, error)
         }
       }
       return currentArg
@@ -127,6 +144,10 @@ export class HookManager {
     return runHooks()
   }
 
+  /**
+   * Ошибка подписчика остаётся его ошибкой: событие уже случилось, и срывать
+   * из-за неё рендер, смену локали или повтор загрузки нельзя.
+   */
   emitSync<K extends keyof FintI18nHooks>(name: K, arg: HookPayload<K>): HookPayload<K> {
     const hooks = this.hooks.get(name)
     if (!hooks || hooks.length === 0) return arg
@@ -140,13 +161,17 @@ export class HookManager {
     let currentArg = arg
 
     for (let i = 0; i < total; i++) {
-      const result = queue[i](currentArg)
-      if (result instanceof Promise) {
-        console.warn(`[fint-i18n] Sync hook "${name}" received a promise from handler. This will be ignored in sync execution.`)
-        continue
+      try {
+        const result = queue[i](currentArg)
+        if (result instanceof Promise) {
+          console.warn(`[fint-i18n] Sync hook "${name}" received a promise from handler. This will be ignored in sync execution.`)
+        }
+        else if (result !== undefined) {
+          currentArg = result
+        }
       }
-      if (result !== undefined) {
-        currentArg = result
+      catch (error) {
+        logHookError(name, error)
       }
     }
     return currentArg

@@ -5,7 +5,7 @@ import { isBlockPattern, LocaleLoaderRegistry } from './loader-registry'
 import { deepMerge, ensureBranch, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
 import { compilePluralForms, isPluralForms } from './plural'
 import { normalizeTranslateParams } from './translate-params'
-import type { FintI18nOptions, FintI18nPlugin, Locale, LocaleBlockLoader, LocaleLoaderSource, MessageKey, MessageSchema, MessageSchemaConstraint, MessageValue, RetryOptions, TranslateOptions } from './types'
+import type { FintI18nOptions, FintI18nPlugin, Locale, LocaleBlockLoader, LocaleLoaderSource, MessageKey, MessageNamespace, MessageSchema, MessageSchemaConstraint, MessageValue, RetryOptions, TranslateOptions } from './types'
 
 function rootSegment(key: string): string {
   const dot = key.indexOf('.')
@@ -24,6 +24,8 @@ function defaultBackoff(attempt: number): number {
   return 100 * 2 ** (attempt - 1)
 }
 
+const MAX_TIMEOUT = 2 ** 31 - 1
+
 function wait(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
@@ -33,7 +35,8 @@ function wait(ms: number): Promise<void> {
  * держит процесс живым, и на сервере это заметно сразу.
  */
 function withTimeout<T>(promise: Promise<T>, ms?: number): Promise<T> {
-  if (!ms) return promise
+  // Задержку больше 32 бит `setTimeout` принимает за 1 мс, и `Infinity` тоже.
+  if (!ms || ms > MAX_TIMEOUT) return promise
 
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -43,6 +46,22 @@ function withTimeout<T>(promise: Promise<T>, ms?: number): Promise<T> {
       timer = setTimeout(() => reject(new Error(`[fint-i18n] Loader timed out after ${ms}ms`)), ms)
     }),
   ]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Модуль ли вернул лоадер. Одного поля `default` мало: такой ключ бывает и в
+ * самом словаре. Не все сборщики ставят на модуль метку, но выдают его иначе:
+ * нет прототипа (rollup) либо `default` — геттер или поле только для чтения
+ * (esbuild, TypeScript в CommonJS). У `JSON.parse` не бывает ни того, ни другого.
+ */
+function isModule(value: any): value is { default: MessageValue } {
+  return !!value && typeof value === 'object' && !!value.default && (
+    value[Symbol.toStringTag] === 'Module'
+    || value.__esModule
+    || !Object.getPrototypeOf(value)
+    || !Object.getOwnPropertyDescriptor(value, 'default')?.writable
+    || Object.keys(value).length === 1
+  )
 }
 
 export class FintI18n<Schema extends MessageSchemaConstraint = any> {
@@ -235,7 +254,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
    * кэш компиляции. Для листа возвращается `undefined` — лист читается через
    * `t()`; набор плюральных форм тоже лист, хотя и объект.
    */
-  public tm = (key: MessageKey<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined => {
+  public tm = (key: MessageNamespace<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined => {
     const subtree = locale !== undefined
       ? this.subtree(locale, key)
       : this.subtree(this.localeRef.value, key)
@@ -308,16 +327,12 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     if (this.missingKeyReported.has(dedupeKey)) return
     this.missingKeyReported.add(dedupeKey)
 
-    this.hooks.emit('onMissingKey', { key, locale }).catch((err) => {
-      console.error('[fint-i18n] Error in onMissingKey hook:', err)
-    })
+    void this.hooks.emit('onMissingKey', { key, locale }, true)
   }
 
   private reportError = (error: unknown, context: { block?: string, locale?: Locale } = {}) => {
     if (this.hooks.has('onError')) {
-      this.hooks.emit('onError', { error, ...context }).catch((err) => {
-        console.error('[fint-i18n] Error in onError hook:', err)
-      })
+      void this.hooks.emit('onError', { error, ...context }, true)
     }
     else {
       console.error('[fint-i18n] Unhandled error:', error, context)
@@ -443,11 +458,15 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       return
     }
 
-    if (!this.blockUsageCounters.has(blockName)) this.unownedBlocks.add(blockName)
+    this.markUnowned(blockName)
 
     const jobs = [this.loadConcreteBlock(blockName, targetLocale)]
     if (this.preloadFallback && this.fallbackLocale && this.fallbackLocale !== targetLocale) {
-      jobs.push(this.loadConcreteBlock(blockName, this.fallbackLocale))
+      // Пока есть основной словарь, отказ запасного загрузку не срывает: в
+      // `onError` он уже ушёл.
+      jobs.push(this.loadConcreteBlock(blockName, this.fallbackLocale).catch((error) => {
+        if (!this.loaderRegistry.resolve(targetLocale, blockName)) throw error
+      }))
     }
 
     try {
@@ -553,11 +572,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
           // иначе `dispose()` оставлял бы после себя воскресший словарь.
           if (this.disposed) return true
 
-          const messages = (
-            module && typeof module === 'object' && 'default' in module && module.default
-              ? module.default
-              : module
-          ) as MessageValue
+          const messages = (isModule(module) ? module.default : module) as MessageValue
 
           this.mergeMessages(targetLocale, resolvedLoaders.resolvedBlockName, messages)
           loadedMessages = loadedMessages === undefined
@@ -567,11 +582,12 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
 
         this.setBlockLoaded(resolvedLoaders.resolvedBlockName, targetLocale)
 
+        // Блок уже загружен, и ошибка подписчика отказом загрузки не становится.
         await this.hooks.emit('afterLoadBlock', {
           block: resolvedLoaders.resolvedBlockName,
           locale: targetLocale,
           messages: loadedMessages,
-        })
+        }, true)
 
         return true
       }
@@ -629,6 +645,11 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   public isBlockLoaded = (blockName: string, locale?: Locale): boolean => {
     const targetLocale = locale || this.localeRef.value
 
+    if (isBlockPattern(blockName)) {
+      const names = this.expandPattern(blockName)
+      return names.length > 0 && names.every(name => this.isBlockLoaded(name, targetLocale))
+    }
+
     const loaded = this.loadedBlocks.get(targetLocale)
     if (!loaded) return false
     if (loaded.has(blockName)) return true
@@ -642,7 +663,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   }
 
   public markBlockLoaded = (blockName: string, locale: Locale) => {
-    if (!this.blockUsageCounters.has(blockName)) this.unownedBlocks.add(blockName)
+    this.markUnowned(blockName)
     this.setBlockLoaded(blockName, locale)
   }
 
@@ -768,7 +789,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     this.incrementUsage(blockName)
   }
 
-  public registerBlocks = (blockNames: string[]) => {
+  public registerBlocks = (blockNames: readonly string[]) => {
     for (let i = 0; i < blockNames.length; i++) {
       this.registerUsage(blockNames[i])
     }
@@ -868,11 +889,18 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     this.forgetUnowned()
   }
 
+  /** Без автовыгрузки отметки никто не читает, а обход их не бесплатен. */
+  private markUnowned = (blockName: string): void => {
+    if (this.unloadUnusedBlocks && !this.blockUsageCounters.has(blockName)) this.unownedBlocks.add(blockName)
+  }
+
   /**
    * Снять отметки с блоков, которых больше нет: выгружены во всех локалях либо
    * загрузка не удалась. Иначе они держали бы в памяти соседей по поддереву.
    */
   private forgetUnowned = (): void => {
+    if (!this.unownedBlocks.size) return
+
     const loading = [...this.loadingBlocks.keys()].map(key => key.slice(key.indexOf(':') + 1))
 
     for (const name of this.unownedBlocks) {

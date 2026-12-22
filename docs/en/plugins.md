@@ -186,15 +186,26 @@ export class MyLoggerPlugin implements FintI18nPlugin {
 | Hook | Description | Data Type |
 | :--- | :--- | :--- |
 | `afterInit` | Called after instance initialization | `void` |
-| `onLocaleChange` | Called when the language changes. With `previous === locale` — a switch still loading its blocks was cancelled by going back to the current locale | `{ locale: Locale, previous: Locale }` |
+| `onLocaleChange` (Sync) | Called when the language changes. With `previous === locale` — a switch still loading its blocks was cancelled by going back to the current locale | `{ locale: Locale, previous: Locale }` |
 | `onTranslate` (Sync) | Called at the moment of translation (in `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined }` |
-| `beforeLoadBlock` | Before starting to load a block | `{ block: string, locale: Locale }` |
-| `afterLoadBlock` | After a block is successfully loaded | `{ block: string, locale: Locale, messages: any }` |
-| `onMissingKey` | If a key is not found in the current locale | `{ locale: Locale, key: string }` |
+| `beforeLoadBlock` | Before starting to load a block, under the name that was requested. An exception cancels the load | `{ block: string, locale: Locale }` |
+| `afterLoadBlock` | After a block is successfully loaded, under the name it was loaded by | `{ block: string, locale: Locale, messages: any }` |
+| `onMissingKey` | If a key is found neither in the current locale nor in the fallback one | `{ locale: Locale, key: string }` |
 | `onFallback` (Sync) | The fallback locale produced the translation; the current one has no such key | `{ key: string, locale: Locale, fallbackLocale: Locale }` |
 | `onRetry` (Sync) | A loader failed and another attempt follows | `{ block: string, locale: Locale, attempt: number, error: unknown }` |
 | `onError` | A block failed to load, by any path. With no subscriber — `console.error` | `{ error: unknown, block?: string, locale?: Locale }` |
 | `onWarning` (Sync) | A configuration problem. With no subscriber — `console.warn` | `{ code: WarningCode, message: string, context?: Record<string, unknown> }` |
+
+`beforeLoadBlock` and `afterLoadBlock` do not always pair up. Asked for
+`pages.articles` and served by the `pages` loader, a block is announced as
+`pages.articles` and reported as `pages`; with no loader at all, or with a loader
+that failed, there is no `afterLoadBlock` — there is `onWarning` or `onError`. A
+progress indicator is easier to build on the promise of `loadBlock()`.
+
+**An exception in a subscriber stays in the subscriber.** It goes to
+`console.error`, the remaining subscribers run, and translation, locale switching
+and loading carry on. `beforeLoadBlock` is the exception: it runs before anything has happened, so
+throwing from it is a way to forbid the load.
 
 ### Warnings: `onWarning`
 

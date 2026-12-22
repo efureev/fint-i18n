@@ -350,3 +350,15 @@ describe('onRetry', () => {
     expect(onError).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('retry: timeout that means "no limit"', () => {
+  // `setTimeout` принимает 32 бита: большее значение срабатывает через 1 мс.
+  it.each([Infinity, 2 ** 31])('%s does not fire at once', async (timeout) => {
+    const slow = () => new Promise<Record<string, string>>(resolve => setTimeout(resolve, 20, { k: 'v' }))
+    const i18n = createFintI18n({ locale: 'en', retry: { attempts: 1, timeout }, loaders: { en: { a: slow } } })
+
+    await i18n.loadBlock('a')
+
+    expect(i18n.t('a.k')).toBe('v')
+  })
+})

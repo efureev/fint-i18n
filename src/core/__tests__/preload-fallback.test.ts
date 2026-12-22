@@ -156,4 +156,43 @@ describe('payload beforeLoadBlock', () => {
     expect(seen).toHaveLength(2)
     expect(seen.map(payload => payload.locale).sort()).toEqual(['en', 'ru'])
   })
+
+  it('does not fail the load when only the fallback dictionary is unavailable', async () => {
+    const source = loaders()
+    source.en.auth.mockRejectedValueOnce(new Error('offline'))
+    const i18n = createFintI18n({ locale: 'ru', fallbackLocale: 'en', preloadFallback: true, loaders: source })
+    const onError = vi.fn()
+    i18n.hooks.on('onError', onError)
+
+    await i18n.loadBlock('auth')
+
+    expect(i18n.t('auth.login')).toBe('Войти')
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ block: 'auth', locale: 'en' }))
+
+    // Следующий запрос блока пробует запасную локаль ещё раз.
+    await i18n.loadBlock('auth')
+    expect(i18n.t('auth.only.en')).toBe('English only')
+  })
+
+  it('fails the load when the fallback dictionary is the only one there is', async () => {
+    const i18n = createFintI18n({
+      locale: 'ru',
+      fallbackLocale: 'en',
+      preloadFallback: true,
+      loaders: { ru: {}, en: { beta: async () => { throw new Error('offline') } } },
+    })
+    i18n.hooks.on('onError', () => {})
+    i18n.hooks.on('onWarning', () => {})
+
+    await expect(i18n.loadBlock('beta')).rejects.toThrow('offline')
+  })
+
+  it('still fails the load when the dictionary itself is unavailable', async () => {
+    const source = loaders()
+    source.ru.auth.mockRejectedValueOnce(new Error('offline'))
+    const i18n = createFintI18n({ locale: 'ru', fallbackLocale: 'en', preloadFallback: true, loaders: source })
+    i18n.hooks.on('onError', () => {})
+
+    await expect(i18n.loadBlock('auth')).rejects.toThrow('offline')
+  })
 })

@@ -494,3 +494,42 @@ describe('FintI18n', () => {
     })
   })
 })
+
+describe('what a loader may return', () => {
+  const load = async (value: unknown) => {
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { sort: async () => value as any } } })
+    await i18n.loadBlock('sort')
+    return [i18n.t('sort.default'), i18n.t('sort.price')]
+  }
+  const dictionary = { default: 'By default', price: 'By price' }
+
+  it('keeps a dictionary that has a `default` key of its own', async () => {
+    expect(await load(dictionary)).toEqual(['By default', 'By price'])
+  })
+
+  it.each<[string, () => unknown]>([
+    ['import()', () => import(`data:text/javascript,export default ${JSON.stringify(dictionary)}; export const price = ''`)],
+    ['a namespace without a tag, as older bundlers emit it', () => ({ __proto__: null, default: dictionary, price: '' })],
+    ['a namespace of getters, as esbuild emits it in a single file', () =>
+      ({ get default() { return dictionary }, get price() { return '' } })],
+    ['a namespace TypeScript builds for CommonJS', () =>
+      Object.defineProperty({ price: '' }, 'default', { enumerable: true, value: dictionary })],
+    ['a transpiled module', () => ({ __esModule: true, default: dictionary, price: '' })],
+    ['a hand-written wrapper', () => ({ default: dictionary })],
+  ])('unwraps %s', async (_, make) => {
+    expect(await load(await make())).toEqual(['By default', 'By price'])
+  })
+})
+
+describe('isBlockLoaded() with a pattern', () => {
+  it('is about every block the pattern stands for', async () => {
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { 'w.a': async () => ({}), 'w.b': async () => ({}) } } })
+
+    await i18n.loadBlock('w.a')
+    expect(i18n.isBlockLoaded('w.*')).toBe(false)
+
+    await i18n.loadBlock('w.b')
+    expect(i18n.isBlockLoaded('w.*')).toBe(true)
+    expect(i18n.isBlockLoaded('nothing.*')).toBe(false)
+  })
+})

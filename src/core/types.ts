@@ -127,6 +127,20 @@ export type MessageKey<S> = IsAny<S> extends true
   ? string
   : MessageKeys<S> | (string & {})
 
+/** Пути к вложенным словарям схемы — всё, что не лист. */
+type MessageNamespaces<S> = {
+  [K in keyof S & string]: NonNullable<S[K]> extends (...args: any[]) => any
+    ? never
+    : NonNullable<S[K]> extends object
+      ? (IsPluralForms<NonNullable<S[K]>> extends true ? never : K | `${K}.${MessageNamespaces<NonNullable<S[K]>>}`)
+      : never
+}[keyof S & string]
+
+/** Тип ключа для `tm()`: на листе он вернул бы `undefined`. */
+export type MessageNamespace<S> = IsAny<S> extends true
+  ? string
+  : MessageNamespaces<S> | (string & {})
+
 export interface TranslateOptions {
   fallbackLocale?: Locale
 }

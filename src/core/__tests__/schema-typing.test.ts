@@ -75,3 +75,13 @@ describe('MessageKeys', () => {
     expect(i18n.t(`common.${dynamic}`)).toBe('common.welcome')
   })
 })
+
+describe('keys for tm()', () => {
+  type TmKey = Parameters<ReturnType<typeof createFintI18n<AppSchemaInterface>>['tm']>[0]
+  type Suggested<T> = T extends string ? (string & {} extends T ? never : T) : never
+
+  it('are namespaces: on a leaf tm() returns undefined', () => {
+    expectTypeOf<Suggested<TmKey>>().toEqualTypeOf<'common' | 'common.user'>()
+    expectTypeOf<string>().toExtend<TmKey>()
+  })
+})

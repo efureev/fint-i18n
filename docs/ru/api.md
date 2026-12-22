@@ -103,6 +103,8 @@ type MessageSchemaConstraint = Record<string, any>;
 type MessageKeys<S>;
 // Тип ключа, принимаемого t(): литеральные ключи схемы | (string & {})
 type MessageKey<S>;
+// Тип ключа, принимаемый tm(): пути к вложенным словарям, а не листья | (string & {})
+type MessageNamespace<S>;
 ```
 
 #### Контракт loaders
@@ -121,7 +123,8 @@ type LocaleLoaderCollection = {
 - `LocaleLoaderCollection` удобно экспортировать из пакета как готовый i18n-артефакт.
 - `LocaleLoaderSource` позволяет передать в `createFintI18n()` как одну collection, так и массив collections.
 - Loader может вернуть либо сами сообщения, либо namespace-модуль с экспортом `default` (например,
-  `() => import('./en.json')`) — `default` разворачивается автоматически.
+  `() => import('./en.json')`) — `default` разворачивается автоматически. Обычный объект, у которого рядом с
+  `default` есть другие ключи, — это словарь, он остаётся целым.
 - Если у одного `blockName` несколько loaders, они выполняются последовательно и их результаты merge-ятся в порядке
   объявления.
 - Если один и тот же `blockName` приходит из нескольких package collections, итоговый порядок loaders сохраняет порядок
@@ -300,7 +303,8 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 - **`blockName`** (string): Имя блока для загрузки. Wildcard-паттерны (`prefix.*`, `prefix.**`) разворачиваются, и
   совпавшие блоки грузятся параллельно.
 - **`locale`** (`Locale`, optional): Если не указано, загружает для текущей локали. При включённом `preloadFallback`
-  блок также грузится для `fallbackLocale`.
+  блок также грузится для `fallbackLocale`; отказ этой второй загрузки уходит в `onError`, но промис не
+  отклоняет — если только запасной словарь не единственный, то есть у запрошенной локали лоадера для блока нет.
 
 **Правила резолвинга loaders:**
 
@@ -368,7 +372,7 @@ declare function te(key: MessageKey<Schema>, locale?: Locale): boolean;
 колонки таблицы, списки.
 
 ```typescript
-declare function tm(key: MessageKey<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined;
+declare function tm(key: MessageNamespace<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined;
 ```
 
 ```typescript
@@ -404,7 +408,8 @@ declare function mergeMessages(locale: Locale, blockName: string, messages: Mess
 ### `isBlockLoaded(blockName, locale?)`
 
 Возвращает, загружен ли блок для указанной локали — сам или в составе загруженного родителя. Родитель не засчитывается,
-если блок обслужил бы более близкий лоадер: он ещё не отрабатывал.
+если блок обслужил бы более близкий лоадер: он ещё не отрабатывал. Для wildcard-паттерна ответ относится ко всем
+блокам, в которые он разворачивается.
 
 ```typescript
 declare function isBlockLoaded(blockName: string, locale?: Locale): boolean;
@@ -429,7 +434,7 @@ declare function unloadBlock(blockName: string, locale?: Locale): void;
 
 ```typescript
 declare function registerUsage(blockName: string): void;    // +1 (поддерживает паттерны)
-declare function registerBlocks(blockNames: string[]): void; // registerUsage для каждого
+declare function registerBlocks(blockNames: readonly string[]): void; // registerUsage для каждого
 declare function unregisterUsage(blockName: string): void;   // -1 (поддерживает паттерны)
 ```
 

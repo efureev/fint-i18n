@@ -88,6 +88,8 @@ type MessageSchemaConstraint = Record<string, any>;
 type MessageKeys<S>;
 // The key type accepted by t(): literal schema keys | (string & {})
 type MessageKey<S>;
+// The key type accepted by tm(): paths to nested dictionaries, not leaves | (string & {})
+type MessageNamespace<S>;
 ```
 
 #### Loaders Contract
@@ -105,7 +107,7 @@ type LocaleLoaderCollection = {
 
 - `LocaleLoaderCollection` is convenient to export from a package as a ready-to-use i18n artifact.
 - `LocaleLoaderSource` allows passing either a single collection or an array of collections to `createFintI18n()`.
-- A loader may resolve either to the messages directly or to a module namespace with a `default` export (e.g. `() => import('./en.json')`) — the `default` is unwrapped automatically.
+- A loader may resolve either to the messages directly or to a module namespace with a `default` export (e.g. `() => import('./en.json')`) — the `default` is unwrapped automatically. A plain object that has other keys next to `default` is a dictionary and is kept whole.
 - If a single `blockName` has multiple loaders, they are executed sequentially and their results are merged in the order of declaration.
 - If the same `blockName` comes from multiple package collections, the final order of loaders preserves the order in the `loaders: [...]` array.
 
@@ -260,7 +262,7 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 ```
 
 - **`blockName`** (string): Name of the block to load. Wildcard patterns (`prefix.*`, `prefix.**`) are expanded and their matched blocks are loaded in parallel.
-- **`locale`** (`Locale`, optional): If not specified, loads for the current locale. When `preloadFallback` is enabled, the block is also loaded for `fallbackLocale`.
+- **`locale`** (`Locale`, optional): If not specified, loads for the current locale. When `preloadFallback` is enabled, the block is also loaded for `fallbackLocale`; a failure of that second load goes to `onError` but does not reject the promise, unless the requested locale has no loader for the block and the fallback dictionary is the only one.
 
 **Loader Resolving Rules:**
 - First, it looks for an exact `blockName` match.
@@ -324,7 +326,7 @@ The raw message subtree, for cases where translations are data rather than text:
 menu items, table columns, lists.
 
 ```typescript
-declare function tm(key: MessageKey<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined;
+declare function tm(key: MessageNamespace<Schema>, locale?: Locale): Readonly<MessageSchema> | undefined;
 ```
 
 ```typescript
@@ -360,7 +362,7 @@ re-render.
 
 ### `isBlockLoaded(blockName, locale?)`
 
-Returns whether a block is already loaded for the given locale — by itself or as part of a loaded parent. A parent does not count if a closer loader would serve the block: that loader has not run yet.
+Returns whether a block is already loaded for the given locale — by itself or as part of a loaded parent. A parent does not count if a closer loader would serve the block: that loader has not run yet. For a wildcard pattern the answer is about all the blocks it expands to.
 
 ```typescript
 declare function isBlockLoaded(blockName: string, locale?: Locale): boolean;
@@ -382,7 +384,7 @@ Reference counting that drives lazy loading in `setLocale()` (via `loadUsedBlock
 
 ```typescript
 declare function registerUsage(blockName: string): void;   // +1 (supports patterns)
-declare function registerBlocks(blockNames: string[]): void; // registerUsage for each
+declare function registerBlocks(blockNames: readonly string[]): void; // registerUsage for each
 declare function unregisterUsage(blockName: string): void;   // -1 (supports patterns)
 ```
 

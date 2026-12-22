@@ -186,15 +186,27 @@ export class MyLoggerPlugin implements FintI18nPlugin {
 | Хук | Описание | Тип данных (Data) |
 | :--- | :--- | :--- |
 | `afterInit` | Вызывается после инициализации инстанса | `void` |
-| `onLocaleChange` | Вызывается при смене языка. С `previous === locale` — переход, который ещё грузил блоки, отменён возвратом к текущей локали | `{ locale: Locale, previous: Locale }` |
+| `onLocaleChange` (Sync) | Вызывается при смене языка. С `previous === locale` — переход, который ещё грузил блоки, отменён возвратом к текущей локали | `{ locale: Locale, previous: Locale }` |
 | `onTranslate` (Sync) | Вызывается в момент перевода (в `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined }` |
-| `beforeLoadBlock` | Перед началом загрузки блока | `{ block: string, locale: Locale }` |
-| `afterLoadBlock` | После успешной загрузки блока | `{ block: string, locale: Locale, messages: any }` |
-| `onMissingKey` | Если ключ не найден в текущей локали | `{ locale: Locale, key: string }` |
+| `beforeLoadBlock` | Перед началом загрузки блока, под запрошенным именем. Исключение отменяет загрузку | `{ block: string, locale: Locale }` |
+| `afterLoadBlock` | После успешной загрузки блока, под именем, под которым он загружен | `{ block: string, locale: Locale, messages: any }` |
+| `onMissingKey` | Если ключа нет ни в текущей локали, ни в запасной | `{ locale: Locale, key: string }` |
 | `onFallback` (Sync) | Перевод дала запасная локаль: в текущей ключа нет | `{ key: string, locale: Locale, fallbackLocale: Locale }` |
 | `onRetry` (Sync) | Отказ лоадера, после которого будет ещё попытка | `{ block: string, locale: Locale, attempt: number, error: unknown }` |
 | `onError` | Отказ загрузки блока — любым путём. Без подписчиков — `console.error` | `{ error: unknown, block?: string, locale?: Locale }` |
 | `onWarning` (Sync) | Проблема конфигурации. Без подписчиков — `console.warn` | `{ code: WarningCode, message: string, context?: Record<string, unknown> }` |
+
+`beforeLoadBlock` и `afterLoadBlock` не всегда ходят парой. Если запрошен
+`pages.articles`, а обслужил его лоадер `pages`, то объявлен будет
+`pages.articles`, а загруженным назван `pages`; если лоадера нет вовсе или он
+отказал, `afterLoadBlock` не придёт — будет `onWarning` или `onError`. Индикатор
+загрузки проще построить на промисе `loadBlock()`.
+
+**Исключение в подписчике остаётся его исключением.** Оно уходит в
+`console.error`, остальные подписчики отрабатывают, а перевод, смена локали и
+загрузка продолжаются.
+Исключение из правила — `beforeLoadBlock`: он вызывается, когда ещё ничего не
+случилось, поэтому брошенная из него ошибка запрещает загрузку.
 
 ### Предупреждения: `onWarning`
 

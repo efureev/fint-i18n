@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { HookManager } from '../hooks'
+import { createFintI18n } from '../instance'
 
 describe('HookManager', () => {
   it('should register and emit sync hooks', () => {
@@ -133,5 +134,90 @@ describe('HookManager', () => {
     expect(manager.emitSync('onTranslate', { key: 'test', result: 'raw' }).result).toBe('raw')
     expect(handler).toHaveBeenCalledTimes(1)
     expect(manager.has('onTranslate')).toBe(false)
+  })
+})
+
+describe('a subscriber that fails', () => {
+  const silent = () => vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  it('does not stop the ones after it, and does not reach the caller', () => {
+    const errorLog = silent()
+    const manager = new HookManager()
+    manager.on('onTranslate', p => ({ ...p, result: `${p.result}1` }))
+    manager.on('onTranslate', () => { throw new Error('plugin') })
+    manager.on('onTranslate', p => ({ ...p, result: `${p.result}2` }))
+
+    expect(manager.emitSync('onTranslate', { key: 'k', result: '0' }).result).toBe('012')
+    expect(errorLog).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('onTranslate'), expect.any(Error))
+    errorLog.mockRestore()
+  })
+
+  it('setLocale() resolves: the locale has already changed', async () => {
+    const errorLog = silent()
+    const i18n = createFintI18n({ locale: 'en' })
+    const next = vi.fn()
+    i18n.hooks.on('onLocaleChange', () => { throw new Error('analytics') })
+    i18n.hooks.on('onLocaleChange', next)
+
+    await i18n.setLocale('ru')
+
+    expect(i18n.locale.value).toBe('ru')
+    expect(next).toHaveBeenCalledTimes(1)
+    errorLog.mockRestore()
+  })
+
+  it('retries go on', async () => {
+    const errorLog = silent()
+    const loader = vi.fn(async () => ({ k: 'v' })).mockRejectedValueOnce(new Error('network'))
+    const i18n = createFintI18n({ locale: 'en', retry: { backoff: () => 0 }, loaders: { en: { a: loader } } })
+    i18n.hooks.on('onRetry', () => { throw new Error('logger') })
+
+    await i18n.loadBlock('a')
+
+    expect(i18n.t('a.k')).toBe('v')
+    errorLog.mockRestore()
+  })
+
+  it('the block stays loaded: for those waiting, for later subscribers, for onError', async () => {
+    const errorLog = silent()
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { a: async () => ({ k: 'v' }) } } })
+    const onError = vi.fn()
+    const next = vi.fn()
+    i18n.hooks.on('onError', onError)
+    i18n.hooks.on('afterLoadBlock', () => { throw new Error('analytics') })
+    i18n.hooks.on('afterLoadBlock', next)
+
+    await i18n.loadBlock('a')
+
+    expect(i18n.t('a.k')).toBe('v')
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
+    expect(errorLog).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('afterLoadBlock'), new Error('analytics'))
+    errorLog.mockRestore()
+  })
+
+  it('beforeLoadBlock can still veto the load', async () => {
+    const loader = vi.fn(async () => ({ k: 'v' }))
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { a: loader } } })
+    i18n.hooks.on('onError', () => {})
+    i18n.hooks.on('beforeLoadBlock', () => { throw new Error('forbidden') })
+
+    await expect(i18n.loadBlock('a')).rejects.toThrow('forbidden')
+    expect(loader).not.toHaveBeenCalled()
+  })
+})
+
+describe('unsubscribing twice', () => {
+  it('does not take away another subscription of the same function', () => {
+    const manager = new HookManager()
+    const shared = vi.fn()
+    const off = manager.on('onLocaleChange', shared)
+    manager.on('onLocaleChange', shared)
+
+    off()
+    off()
+    manager.emitSync('onLocaleChange', { locale: 'en', previous: 'ru' })
+
+    expect(shared).toHaveBeenCalledTimes(1)
   })
 })

@@ -20,6 +20,14 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- **An exception in a hook subscriber no longer breaks what it was watching.** An
+  `onLocaleChange` handler that threw rejected `setLocale()` after the switch had
+  happened, `onRetry` cancelled the remaining attempts, `afterLoadBlock` failed a
+  block that was already loaded, `onTranslate` broke the render. The error goes to
+  `console.error` and the other subscribers run. `beforeLoadBlock` can still forbid
+  a load by throwing.
+- **`isBlockLoaded()` understands a wildcard pattern**: `true` when every block it
+  stands for is loaded. It used to be `false` always.
 - **`unloadUnusedBlocks` frees blocks of one subtree together.** A dictionary does
   not remember which loader brought a key, so while a parent or a nested block is
   in use, the shared subtree stays in memory. Unrelated blocks are still freed
@@ -46,6 +54,15 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **A dictionary with a key named `default` lost all its other keys** when a loader
+  returned a plain object, for example from `fetch()`.
+- **With `preloadFallback`, an unavailable fallback dictionary failed the whole
+  load** although the main one had arrived.
+- **`retry.timeout: Infinity` gave up after a millisecond.** Calling an unsubscribe
+  function twice removed somebody else's subscription, and an option explicitly set
+  to `undefined` replaced a plugin's default.
+- **`tm()` suggested leaves instead of namespaces** in a typed schema. Lists of
+  blocks may be `readonly`.
 - **Both command-line tools did nothing under `npx` and exited with `0`.** npm
   installs a `bin` as a symlink, and the tools did not recognise themselves
   through it. A CI step built from the docs was green whatever the dictionaries
@@ -89,6 +106,7 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   the collapsed panel kept the metrics subscription; the `alt+i` hotkey did not
   work on macOS or in a Cyrillic layout; a set of plural forms was counted as
   several keys.
+- **`loadBlock('prefix.**')` took quadratic time** in the number of blocks.
 
 ### Docs
 
