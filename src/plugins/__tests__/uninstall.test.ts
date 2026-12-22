@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { createFintI18n } from '../../core/instance'
+import type { FintI18nPlugin } from '../../core/types'
 import { BridgePlugin } from '../bridge'
 import { HookLoggerPlugin } from '../hook-logger'
 import { PersistencePlugin } from '../persistence'
@@ -201,5 +202,62 @@ describe('plugin uninstall: PersistencePlugin', () => {
     i18n.dispose()
 
     expect(() => plugin.uninstall()).not.toThrow()
+  })
+})
+
+// На сервере плагин нередко объявлен один раз на модуль, а инстанс — на запрос.
+describe('one plugin object on two instances', () => {
+  function pair(plugin: FintI18nPlugin) {
+    const create = () => createFintI18n({ locale: 'en', plugins: [plugin] })
+    return [create(), create()]
+  }
+
+  it('BridgePlugin: dispose() releases that instance and no other', () => {
+    const target = { locale: ref('en'), t: (key: string) => key }
+    const [first, second] = pair(new BridgePlugin({ i18n: target }))
+
+    first.dispose()
+    target.locale.value = 'ru'
+    expect([first.locale.value, second.locale.value]).toEqual(['en', 'ru'])
+
+    second.dispose()
+    target.locale.value = 'de'
+    expect([first.locale.value, second.locale.value]).toEqual(['en', 'ru'])
+  })
+
+  it('PersistencePlugin: dispose() releases that instance and no other', () => {
+    const [first, second] = pair(new PersistencePlugin({ storage: makeStorage(), allowedLocales: ['en', 'ru', 'de'] }))
+    const fromAnotherTab = (newValue: string) =>
+      window.dispatchEvent(new StorageEvent('storage', { key: 'fint-i18n-locale', newValue }))
+
+    first.dispose()
+    fromAnotherTab('ru')
+    expect([first.locale.value, second.locale.value]).toEqual(['en', 'ru'])
+
+    second.dispose()
+    fromAnotherTab('de')
+    expect([first.locale.value, second.locale.value]).toEqual(['en', 'ru'])
+  })
+
+  it('HookLoggerPlugin: the other instance keeps its log', async () => {
+    const logger = vi.fn()
+    const [first, second] = pair(new HookLoggerPlugin({ logger }))
+
+    first.dispose()
+    logger.mockClear()
+    await second.setLocale('ru')
+
+    expect(logger).toHaveBeenCalledTimes(1)
+  })
+
+  it('uninstall() without an argument releases every instance', () => {
+    const target = { locale: ref('en'), t: (key: string) => key }
+    const plugin = new BridgePlugin({ i18n: target })
+    const instances = pair(plugin)
+
+    plugin.uninstall()
+    target.locale.value = 'ru'
+
+    expect(instances.map(i18n => i18n.locale.value)).toEqual(['en', 'en'])
   })
 })

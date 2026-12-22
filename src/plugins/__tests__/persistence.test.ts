@@ -245,3 +245,24 @@ describe('PersistencePlugin: storage guards', () => {
     expect(stored.get('fint-i18n-locale')).toBe('en')
   })
 })
+
+describe('options passed as undefined', () => {
+  it('mean the default, as if they were omitted', async () => {
+    const setItem = vi.fn()
+    const storage = { getItem: () => null, setItem } as unknown as Storage
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [new PersistencePlugin({ storage, key: undefined, syncTabs: undefined })],
+    })
+
+    await i18n.setLocale('ru')
+    expect(setItem).toHaveBeenCalledWith('fint-i18n-locale', 'ru')
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'fint-i18n-locale', newValue: 'en' }))
+    expect(i18n.locale.value).toBe('ru')
+    i18n.mergeMessages('en', 'a', {})
+    window.dispatchEvent(new StorageEvent('storage', { key: 'fint-i18n-locale', newValue: 'en' }))
+    expect(i18n.locale.value).toBe('en')
+    i18n.dispose()
+  })
+})

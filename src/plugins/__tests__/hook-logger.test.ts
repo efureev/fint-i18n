@@ -52,3 +52,14 @@ describe('HookLoggerPlugin', () => {
     )
   })
 })
+
+describe('options passed as undefined', () => {
+  it('mean the default, as if they were omitted', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    createFintI18n({ locale: 'en', plugins: [new HookLoggerPlugin({ logger: undefined, prefix: undefined })] })
+
+    expect(log).toHaveBeenCalledWith('[fint-i18n] Hook "afterInit" called', undefined)
+    log.mockRestore()
+  })
+})

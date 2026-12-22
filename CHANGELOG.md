@@ -28,6 +28,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   a load by throwing.
 - **`isBlockLoaded()` understands a wildcard pattern**: `true` when every block it
   stands for is loaded. It used to be `false` always.
+- **`PersistencePlugin` restores a regional locale as it was saved.** With loaders
+  for `en`, a stored `en-GB` came back as `en` after a reload and dates changed
+  their format. `allowedLocales` still narrows the choice literally.
 - **`unloadUnusedBlocks` frees blocks of one subtree together.** A dictionary does
   not remember which loader brought a key, so while a parent or a nested block is
   in use, the shared subtree stays in memory. Unrelated blocks are still freed
@@ -65,6 +68,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   returned a plain object, for example from `fetch()`.
 - **With `preloadFallback`, an unavailable fallback dictionary failed the whole
   load** although the main one had arrived.
+- **One plugin object given to two instances** was released for both, or for the
+  wrong one, by `dispose()` of either.
 - **`retry.timeout: Infinity` gave up after a millisecond.** Calling an unsubscribe
   function twice removed somebody else's subscription, and an option explicitly set
   to `undefined` replaced a plugin's default.

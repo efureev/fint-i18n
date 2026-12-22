@@ -1,5 +1,6 @@
 import type { FintI18n, FintI18nPlugin, Locale } from '../core'
 import { negotiateLocale, warn } from '../core'
+import { PluginSubscriptions } from './subscriptions'
 
 export interface PersistenceOptions {
   key?: string
@@ -15,18 +16,26 @@ export interface PersistenceOptions {
   allowedLocales?: Locale[]
 }
 
+function isCanonicalTag(tag: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(tag)[0] === tag
+  }
+  catch {
+    return false
+  }
+}
+
 export class PersistencePlugin implements FintI18nPlugin {
   public name = 'persistence'
   private options: PersistenceOptions
-  private offLocaleChange?: () => void
-  private storageListener?: (event: StorageEvent) => void
+  private subscriptions = new PluginSubscriptions()
   private unknownLocalesWarned = false
 
   constructor(options: PersistenceOptions = {}) {
     this.options = {
-      key: 'fint-i18n-locale',
-      syncTabs: true,
-      ...options
+      ...options,
+      key: options.key ?? 'fint-i18n-locale',
+      syncTabs: options.syncTabs ?? true,
     }
   }
 
@@ -73,6 +82,8 @@ export class PersistencePlugin implements FintI18nPlugin {
     // Сопоставление идёт через `negotiateLocale`, а не по точному совпадению:
     // сохранённая `ru-RU` при существующей `ru` — обычное дело, когда локаль
     // пришла из браузера, и отвергать её значило бы терять выбор пользователя.
+    // Лоадеры `en` обслуживают и `en-GB`, поэтому регион остаётся при локали: по
+    // нему форматируются даты. Явный `allowedLocales` понимается буквально.
     const resolveStored = (value: string | null): Locale | null => {
       if (!value) return null
 
@@ -90,7 +101,10 @@ export class PersistencePlugin implements FintI18nPlugin {
         return null
       }
 
-      return negotiateLocale([value], known) ?? null
+      const match = negotiateLocale([value], known)
+      const served = !this.options.allowedLocales && match && i18n.getKnownLocales().includes(match)
+
+      return (served && value.startsWith(`${match}-`) && isCanonicalTag(value) ? value : match) ?? null
     }
 
     // Load initial locale
@@ -98,7 +112,7 @@ export class PersistencePlugin implements FintI18nPlugin {
     if (saved !== null) void i18n.setLocale(saved)
 
     // Save on change
-    this.offLocaleChange = i18n.hooks.on('onLocaleChange', ({ locale }) => {
+    this.subscriptions.add(i18n, i18n.hooks.on('onLocaleChange', ({ locale }) => {
       try {
         storage.setItem(storageKey, locale)
       }
@@ -106,27 +120,22 @@ export class PersistencePlugin implements FintI18nPlugin {
         // Квота или приватный режим. Локаль уже переключена, и отклонять из-за
         // этого `setLocale()` нельзя.
       }
-    })
+    }))
 
     // Sync tabs
     if (this.options.syncTabs && typeof window !== 'undefined') {
-      this.storageListener = (event: StorageEvent) => {
+      const onStorage = (event: StorageEvent) => {
         if (event.key !== storageKey) return
 
         const next = resolveStored(event.newValue)
         if (next !== null) void i18n.setLocale(next)
       }
-      window.addEventListener('storage', this.storageListener)
+      window.addEventListener('storage', onStorage)
+      this.subscriptions.add(i18n, () => window.removeEventListener('storage', onStorage))
     }
   }
 
-  uninstall() {
-    this.offLocaleChange?.()
-    this.offLocaleChange = undefined
-
-    if (this.storageListener && typeof window !== 'undefined') {
-      window.removeEventListener('storage', this.storageListener)
-      this.storageListener = undefined
-    }
+  uninstall(i18n?: FintI18n) {
+    this.subscriptions.release(i18n)
   }
 }

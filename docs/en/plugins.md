@@ -42,7 +42,7 @@ interface PersistenceOptions {
 - **Automatic Loading**: Upon initialization, the plugin checks for a saved value in `storage`.
 - **Tab Synchronization**: Uses the `storage` event to instantly update the locale in all open tabs when it changes in one of them.
 - **Validation**: A stored value is applied only when the locale is known to exist — from `allowedLocales`, from the registered loaders, or from messages already merged. A stale or tampered key therefore cannot leave the application with no translations at all.
-- **Negotiation**: the stored tag is matched with [`negotiateLocale()`](./api.md#locale-negotiation), not by string equality. A locale saved as `ru-RU` while the application ships `ru` resolves to `ru` and is applied — the value in storage usually came from the browser, so it usually carries a region. A tag of an unrelated language is still rejected.
+- **Negotiation**: the stored tag is matched with [`negotiateLocale()`](./api.md#locale-negotiation), not by string equality. The value in storage usually came from the browser, so it usually carries a region, and the loaders of `en` [serve `en-GB` too](./blocks.md#regional-subtags): the locale is restored as saved, and dates keep their regional format. `allowedLocales` is taken literally — with `['en', 'ru']` a saved `ru-RU` becomes `ru`. The same happens when `ru` is known only from `mergeMessages()`. Messages merged by hand under `ru` are not visible in `ru-RU`: if you combine them with loaders, list `allowedLocales`. A tag of an unrelated language is still rejected.
 
 > [!IMPORTANT]
 > If dictionaries come from `mergeMessages()` rather than loaders, the library has no way to know which locales exist and will ignore the stored value with a warning. Pass `allowedLocales` in that setup.
@@ -159,7 +159,7 @@ interface HookLoggerPluginOptions {
 
 ## Creating a Custom Plugin
 
-The plugin system is built on classes that implement the `install(instance)` method. Inside this method, you can subscribe to hooks. Every subscription must be released in `uninstall`: that is what `dispose()` calls, and without it a per-request instance on the server leaks.
+The plugin system is built on classes that implement the `install(instance)` method. Inside this method, you can subscribe to hooks. Every subscription must be released in `uninstall`: that is what `dispose()` calls, and without it a per-request instance on the server leaks. If one plugin object may be given to several instances, keep the subscriptions per instance — `uninstall` receives the one being released; the built-in plugins do that.
 
 ```typescript
 import type { FintI18n, FintI18nPlugin } from '@feugene/fint-i18n/core'

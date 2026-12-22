@@ -1,5 +1,6 @@
-import { isRef, watch, type Ref, type WatchStopHandle } from 'vue'
+import { isRef, watch, type Ref } from 'vue'
 import type { FintI18n, FintI18nPlugin, Locale } from '../core'
+import { PluginSubscriptions } from './subscriptions'
 
 /**
  * Минимальный структурный контракт vue-i18n:
@@ -24,8 +25,7 @@ export interface BridgeOptions {
 export class BridgePlugin implements FintI18nPlugin {
   public name = 'bridge'
   private options: BridgeOptions
-  private stopLocaleWatch?: WatchStopHandle
-  private hookUnsubscribers: (() => void)[] = []
+  private subscriptions = new PluginSubscriptions()
 
   constructor(options: BridgeOptions) {
     this.options = options
@@ -49,7 +49,7 @@ export class BridgePlugin implements FintI18nPlugin {
     // `flush` нужен, чтобы эхо приходило внутри самой записи.
     let echo = false
 
-    this.stopLocaleWatch = watch(
+    const stopLocaleWatch = watch(
       readLocale,
       (newLocale) => {
         if (!echo) void fintI18n.setLocale(newLocale)
@@ -57,8 +57,10 @@ export class BridgePlugin implements FintI18nPlugin {
       { immediate: true, flush: 'sync' },
     )
 
-    // Sync locale: fint-i18n -> vue-i18n
-    this.hookUnsubscribers.push(
+    this.subscriptions.add(
+      fintI18n,
+      stopLocaleWatch,
+      // Sync locale: fint-i18n -> vue-i18n
       fintI18n.hooks.on('onLocaleChange', ({ locale }) => {
         echo = true
         try {
@@ -69,10 +71,7 @@ export class BridgePlugin implements FintI18nPlugin {
           echo = false
         }
       }),
-    )
-
-    // Proxy translations
-    this.hookUnsubscribers.push(
+      // Proxy translations
       fintI18n.hooks.on('onTranslate', (data) => {
         // fint-i18n уже нашёл перевод — vue-i18n не дёргаем.
         if (priority === 'fint' && data.result !== undefined) {
@@ -88,10 +87,7 @@ export class BridgePlugin implements FintI18nPlugin {
     )
   }
 
-  uninstall() {
-    this.stopLocaleWatch?.()
-    this.stopLocaleWatch = undefined
-    this.hookUnsubscribers.forEach(off => off())
-    this.hookUnsubscribers = []
+  uninstall(fintI18n?: FintI18n) {
+    this.subscriptions.release(fintI18n)
   }
 }

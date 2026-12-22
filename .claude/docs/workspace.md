@@ -82,6 +82,7 @@ src/
     persistence.ts        локаль в Storage + синхронизация вкладок
     bridge.ts             двусторонний мост к vue-i18n
     hook-logger.ts        логирование всех хуков
+    subscriptions.ts      отписки плагина по инстансам; наружу не идёт
   devtools/             отладка рантайма; dev-only, в проде ноль байт
     index.ts              createDevtools() — плагин, снимок, лента, detach
     state.ts              теневое состояние: блоки, промахи, фолбэки, предупреждения

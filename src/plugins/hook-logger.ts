@@ -1,4 +1,5 @@
 import type { FintI18n, FintI18nHooks, FintI18nPlugin } from '../core'
+import { PluginSubscriptions } from './subscriptions'
 
 type LoggerFn = (message?: any, ...optionalParams: any[]) => void
 type HookName = keyof FintI18nHooks
@@ -25,13 +26,12 @@ const hookNames: HookName[] = [
 export class HookLoggerPlugin implements FintI18nPlugin {
   public name = 'hook-logger'
   private options: Required<HookLoggerPluginOptions>
-  private hookUnsubscribers: (() => void)[] = []
+  private subscriptions = new PluginSubscriptions()
 
   constructor(options: HookLoggerPluginOptions = {}) {
     this.options = {
-      logger: console.log,
-      prefix: '[fint-i18n] Hook',
-      ...options
+      logger: options.logger ?? console.log,
+      prefix: options.prefix ?? '[fint-i18n] Hook',
     }
   }
 
@@ -39,9 +39,8 @@ export class HookLoggerPlugin implements FintI18nPlugin {
     hookNames.forEach(hookName => this.registerHook(i18n, hookName))
   }
 
-  uninstall() {
-    this.hookUnsubscribers.forEach(off => off())
-    this.hookUnsubscribers = []
+  uninstall(i18n?: FintI18n) {
+    this.subscriptions.release(i18n)
   }
 
   private registerHook<K extends HookName>(i18n: FintI18n, hookName: K) {
@@ -49,6 +48,6 @@ export class HookLoggerPlugin implements FintI18nPlugin {
       this.options.logger(`${this.options.prefix} "${hookName}" called`, payload)
       return payload
     }
-    this.hookUnsubscribers.push(i18n.hooks.on(hookName, logHook as FintI18nHooks[K]))
+    this.subscriptions.add(i18n, i18n.hooks.on(hookName, logHook as FintI18nHooks[K]))
   }
 }

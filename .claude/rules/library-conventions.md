@@ -157,7 +157,9 @@ paths:
 опциональный `uninstall(instance)`. **`install` обязан вернуть отписки**
 (результат `hooks.on(...)`, `watch` stop-handle, `removeEventListener`) и снять
 их в `uninstall` — `FintI18n.dispose()` вызывает именно его. Плагин без
-`uninstall` при наличии подписок — утечка.
+`uninstall` при наличии подписок — утечка. Один объект плагина могут отдать
+нескольким инстансам, поэтому отписки хранятся по инстансам
+(`plugins/subscriptions.ts`).
 
 Внешние данные (`localStorage`, `vue-i18n`) валидируются: образец —
 `PersistencePlugin`, принимающий только локали из `getAvailableLocales()`.

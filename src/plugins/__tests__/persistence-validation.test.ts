@@ -153,4 +153,31 @@ describe('PersistencePlugin: хранилище недоступно', () => {
     await expect(i18n.setLocale('ru')).resolves.toBeUndefined()
     expect(i18n.locale.value).toBe('ru')
   })
+
+  it('brings back the region the user chose: dates depend on it', async () => {
+    const stored = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) },
+    } as Storage
+    const create = () => createFintI18n({
+      locale: 'en',
+      loaders: { en: { a: async () => ({}) }, ru: { a: async () => ({}) } },
+      plugins: [new PersistencePlugin({ storage, syncTabs: false })],
+    })
+
+    await create().setLocale('en-GB')
+
+    expect(create().locale.value).toBe('en-GB')
+  })
+
+  it.each(['en-<script>', 'en-gb', 'en-'])('does not take a malformed tag for a region: %s', (stored) => {
+    const i18n = createFintI18n({
+      locale: 'ru',
+      loaders: { en: { a: async () => ({}) }, ru: { a: async () => ({}) } },
+      plugins: [new PersistencePlugin({ storage: makeStorage(stored), syncTabs: false })],
+    })
+
+    expect(['en', 'ru']).toContain(i18n.locale.value)
+  })
 })
