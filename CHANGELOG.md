@@ -60,6 +60,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **Types did not resolve under `moduleResolution: NodeNext`.** The declarations
+  imported each other without extensions, and every import from the package failed
+  with "has no exported member".
 - **`useI18nScopeSync()` rendered raw keys on the server.** The server now waits for
   its blocks, and on a hydrated client `ready` is `true` from the first render if
   the snapshot carries them all.

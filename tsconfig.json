@@ -29,9 +29,6 @@
     },
     "types": ["vite/client"]
   },
-  "vueCompilerOptions": {
-    "target": 3.3
-  },
   "include": [
     "vite.config.ts",
     "vitest.config.ts",

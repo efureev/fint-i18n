@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
+import { fileURLToPath } from 'node:url'
 
 /**
  * Гейт на размер публикуемых артефактов. Собственный скрипт, а не size-limit:
@@ -12,7 +13,8 @@ import process from 'node:process'
  * изменением, которое их сдвинуло.
  */
 const budgets = JSON.parse(readFileSync(new URL('../size-budget.json', import.meta.url), 'utf8'))
-const distDir = new URL('../dist/', import.meta.url)
+// Не `.pathname`: в пути с пробелом или кириллицей он вернул бы `%20`.
+const distDir = fileURLToPath(new URL('../dist/', import.meta.url))
 
 function collect(dir, prefix = '') {
   const out = new Map()
@@ -28,7 +30,8 @@ function collect(dir, prefix = '') {
   return out
 }
 
-const files = collect(new URL(distDir).pathname)
+const files = collect(distDir)
+const budgeted = new Set()
 
 // Чанки получают хеш в имени, поэтому бюджет задаётся по префиксу.
 function match(pattern) {
@@ -38,6 +41,7 @@ function match(pattern) {
     if (name === pattern || name.startsWith(pattern)) {
       total += size
       found = true
+      budgeted.add(name)
     }
   }
   return found ? total : null
@@ -61,6 +65,14 @@ for (const [pattern, budget] of Object.entries(budgets.entries)) {
 
   console.log(`  ${over ? '✗' : '✓'} ${pattern.padEnd(28)} ${String(size).padStart(6)} B  budget ${String(budget).padStart(6)} B  ${over ? '+' : ''}${ratio}%`)
   if (over) failed = true
+}
+
+// Новый чанк без бюджета — та же лишняя цена, только невидимая.
+for (const [name, size] of files) {
+  if (budgeted.has(name)) continue
+
+  console.log(`  ✗ ${name.padEnd(28)} ${String(size).padStart(6)} B  has no budget in size-budget.json`)
+  failed = true
 }
 
 if (failed) {

@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "include": [
+    "**/*.ts",
+    "**/*.vue",
+    "../playground-ssr/**/*.ts",
+    "../playground-ssr/**/*.vue",
+    "../vite-env.d.ts"
+  ],
+  "exclude": ["dist", "../playground-ssr/dist"]
+}

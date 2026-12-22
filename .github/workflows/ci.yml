@@ -113,20 +113,17 @@ jobs:
         if: matrix.node == 24
         run: npx --yes publint --pack npm
 
-      # Информационно: матрица резолва типов. ESM-only пакет ожидаемо «падает» под
-      # node10 и require() (CJS-потребителям нужен dynamic import) — это by design.
-      # Отдельно known-issue: баррели .d.ts используют extensionless-импорты и не
-      # резолвятся под node16-ESM (нужен bundling деклараций) — не гейтим сборку на этом.
+      # Видит ли потребитель типы под NodeNext и bundler. Профиль esm-only не
+      # считает отказом node10 и require(): CJS-сборки у пакета нет намеренно.
       - name: Check types resolution (arethetypeswrong)
         if: matrix.node == 24
-        continue-on-error: true
-        run: npx --yes @arethetypeswrong/cli --pack
+        run: npx --yes @arethetypeswrong/cli --pack --profile esm-only
 
       - name: Build playground
         run: yarn playground:build
 
-      # Единственный гейт типов SSR-витрины: она вне tsconfig и вне eslint,
-      # как и основная витрина.
+      # Гейт на карту алиасов: у SSR-витрины она своя, и новый subpath в ней
+      # легко забыть. Типы обеих витрин проверяет шаг Type check.
       - name: Build SSR playground
         run: yarn playground:ssr:build
 

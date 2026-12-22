@@ -67,7 +67,7 @@ paths:
 ```bash
 yarn lint         # @antfu/eslint-config; playground/** и docs/** игнорируются
 yarn lint:fix
-yarn type-check   # vue-tsc --noEmit
+yarn type-check   # vue-tsc --noEmit: пакет и обе витрины
 ```
 
 Оба — блокирующие шаги CI до тестов. Конфиг ESLint намеренно отключает часть

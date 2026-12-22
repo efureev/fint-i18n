@@ -101,9 +101,8 @@ utility-классы прямо в шаблоне, это нормально.
 
 - **ESLint его игнорирует** (`playground/**` в `ignores`) — на линт как на
   страховку не рассчитывать.
-- **`yarn type-check` его не проверяет** — `tsconfig.json#include` содержит
-  `src`, `bench` и корневые конфиги, но не `playground`. Ошибки типов здесь
-  всплывут только на `yarn playground:build`.
+- **Сборка не проверяет типы.** `yarn playground:build` проходит и с ошибкой
+  типов; обе витрины проверяет `yarn type-check` через `playground/tsconfig.json`.
 
 ## Вторая витрина: `playground-ssr/`
 

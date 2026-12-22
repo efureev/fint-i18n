@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { fintI18nDevtools } from '@feugene/fint-i18n/vite'
+// Не по имени пакета: конфиг грузится до алиасов, и имя привело бы в `dist`.
+import { fintI18nDevtools } from '../src/vite'
 import UnoCSS from 'unocss/vite'
 import { createRequire } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'

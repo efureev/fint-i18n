@@ -10,9 +10,9 @@
 ```bash
 # разработка
 yarn playground          # = yarn dev; vite на :3000, открывать /fint-i18n/
-yarn playground:build    # единственный гейт типов для playground
+yarn playground:build    # сборка витрины; типов не проверяет
 yarn playground:ssr      # SSR-витрина на :3100 (node-сервер + vite middleware)
-yarn playground:ssr:build   # сборка client+server; гейт типов SSR-витрины
+yarn playground:ssr:build   # сборка client+server; гейт на карту алиасов
 yarn playground:ssr:prod    # тот же сервер поверх собранного dist
 node .claude/skills/verify/smoke.mjs <каталог>   # обе витрины в headless Chrome:
                          # путь пользователя, снимки, код выхода
@@ -34,7 +34,8 @@ yarn check:devtools      # гейт: код devtools не достижим ни 
                          # (по графу импортов собранного dist)
 yarn lint                # eslint (playground/**, docs/** игнорируются)
 yarn lint:fix
-yarn type-check          # vue-tsc --noEmit: src, bench, корневые конфиги
+yarn type-check          # vue-tsc --noEmit: src, bench, корневые конфиги,
+                         # обе витрины (playground/tsconfig.json)
 yarn test                # vitest watch, пакет
 yarn test:run            # vitest run, пакет
 yarn test:coverage       # пакет + playground
@@ -42,13 +43,13 @@ yarn test:coverage:package
 yarn test:coverage:playground
 
 # сборка и анализ
-yarn build               # vite build + vue-tsc -p tsconfig.build.json (d.ts)
+yarn build               # vite build + build:types (d.ts и расширения в них)
 yarn build:analyze       # ANALYZE=true → dist/analysis/stats.{html,json,md}
 yarn bench               # → dist/analysis/bench-results.json
 
 # публикуемая поверхность (dist в .gitignore — только --pack npm)
 npx --yes publint --pack npm
-npx --yes @arethetypeswrong/cli --pack
+npx --yes @arethetypeswrong/cli --pack --profile esm-only
 ```
 
 ## Структура
@@ -111,6 +112,7 @@ scripts/                инструменты; check-messages и codemod пуб
   check-size.mjs          гейт бюджета размера, внутренний (не публикуется)
   check-devtools-isolation.mjs  гейт «devtools не достижим из прод-entry»
   consumer-size.mjs       размер у потребителя (`yarn size:consumer`)
+  dts-extensions.mjs      расширения в импортах собранных .d.ts; часть build
   __tests__/              тесты скриптов; идут в ПАКЕТНОМ прогоне vitest
 docs/{en,ru}/           11 зеркальных разделов
 ```
