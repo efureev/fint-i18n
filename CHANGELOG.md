@@ -54,6 +54,13 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- **`useI18nScopeSync()` rendered raw keys on the server.** The server now waits for
+  its blocks, and on a hydrated client `ready` is `true` from the first render if
+  the snapshot carries them all.
+- **A scope leaked its blocks when `<Suspense>` replaced a page that was still
+  loading**, and a scope created in a store belonged to whichever component used
+  the store first: its unmount could unload the store's block. A scope now lives as
+  long as the effect scope it was created in.
 - **A dictionary with a key named `default` lost all its other keys** when a loader
   returned a plain object, for example from `fetch()`.
 - **With `preloadFallback`, an unavailable fallback dictionary failed the whole

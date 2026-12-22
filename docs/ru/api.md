@@ -152,7 +152,7 @@ function useFintI18n<Schema extends MessageSchemaConstraint = any>(): FintI18n<S
 
 ```typescript
 async function useI18nScope(
-    blocks: string | string[],
+    blocks: string | readonly string[],
     options?: UseI18nScopeOptions,
 ): Promise<I18nScope>;
 
@@ -173,7 +173,7 @@ interface I18nScope {
 
 **Параметры:**
 
-- `blocks` (`string | string[]`): Имя блока или массив имён блоков, необходимых компоненту. Поддерживаются
+- `blocks` (`string | readonly string[]`): Имя блока или массив имён блоков, необходимых компоненту. Поддерживаются
   wildcard-паттерны (`prefix.*`, `prefix.**`).
 - `options.prefix` (`boolean`, optional): Если `true` и передан один конкретный блок, `scope.t('key')` автоматически
   префиксуется именем блока. Для нескольких блоков или паттерна игнорируется (с предупреждением в консоль).
@@ -191,7 +191,7 @@ interface I18nScope {
 
 ```typescript
 function useI18nScopeSync(
-    blocks: string | string[],
+    blocks: string | readonly string[],
     options?: UseI18nScopeOptions,
 ): I18nScopeSync;
 
@@ -202,6 +202,9 @@ interface I18nScopeSync extends I18nScope {
     error: Ref<unknown>;
 }
 ```
+
+Если все блоки уже загружены — после `hydrate()` или потому, что их запросил другой компонент, — `ready` равен `true` с
+самого начала. При серверном рендеринге компонент [дожидается своих блоков](./ssr.md#на-сервере).
 
 Пока `ready` не станет `true`, `t()` возвращает ключи, которые разрешаются по мере прихода блоков (директива и `t()`
 реактивны, поэтому UI обновится автоматически).

@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { createFintI18n } from '../instance'
 import type { MessageKeys } from '../types'
+import type { useI18nScope, useI18nScopeSync } from '../../vue'
 
 // Схема интерфейсом — форма, которую потребитель выбирает первой.
 interface AppSchemaInterface {
@@ -83,5 +84,16 @@ describe('keys for tm()', () => {
   it('are namespaces: on a leaf tm() returns undefined', () => {
     expectTypeOf<Suggested<TmKey>>().toEqualTypeOf<'common' | 'common.user'>()
     expectTypeOf<string>().toExtend<TmKey>()
+  })
+})
+
+describe('lists of blocks', () => {
+  it('may be readonly', () => {
+    const blocks = ['common', 'auth'] as const
+    const i18n = createFintI18n({ locale: 'en' })
+
+    i18n.registerBlocks(blocks)
+    expectTypeOf<typeof blocks>().toExtend<Parameters<typeof useI18nScope>[0]>()
+    expectTypeOf<typeof blocks>().toExtend<Parameters<typeof useI18nScopeSync>[0]>()
   })
 })

@@ -1,4 +1,4 @@
-import { computed, onUnmounted, ref, type ComputedRef, type Ref } from 'vue'
+import { computed, getCurrentInstance, onScopeDispose, onServerPrefetch, queuePostFlushCb, ref, type ComputedRef, type Ref } from 'vue'
 import type { Locale } from '../core'
 import { warn } from '../core'
 import { isBlockPattern } from '../core/loader-registry'
@@ -29,13 +29,19 @@ export interface I18nScopeSync extends I18nScope {
   error: Ref<unknown>
 }
 
-function setupScope(blocks: string | string[], options: UseI18nScopeOptions) {
+function setupScope(blocks: string | readonly string[], options: UseI18nScopeOptions) {
   const i18n = useFintI18n()
-  const normalizedBlocks = Array.isArray(blocks) ? blocks : [blocks]
+  const normalizedBlocks = typeof blocks === 'string' ? [blocks] : blocks
 
-  onUnmounted(() => {
-    normalizedBlocks.forEach(block => i18n.unregisterUsage(block))
+  // Не `onUnmounted`: Suspense теряет его у ветки, которую сменили до конца
+  // загрузки, а в чужом `effectScope` он достался бы случайному компоненту.
+  // Отложено до конца обновления, чтобы блок, нужный и следующей странице, не
+  // выгрузился между уходом одной и появлением другой.
+  onScopeDispose(() => {
+    queuePostFlushCb(() => normalizedBlocks.forEach(block => i18n.unregisterUsage(block)))
   })
+  const isLoaded = () => normalizedBlocks.every(block => i18n.isBlockLoaded(block))
+  const loaded = isLoaded()
 
   const loads = normalizedBlocks.map((block) => {
     i18n.registerUsage(block)
@@ -63,14 +69,14 @@ function setupScope(blocks: string | string[], options: UseI18nScopeOptions) {
     setLocale: (l: Locale) => i18n.setLocale(l),
   }
 
-  return { loads, scope }
+  return { loads, scope, loaded, isLoaded }
 }
 
 /**
  * Асинхронный скоуп блоков: дожидается загрузки.
  * Требует `await` в `<script setup>` (т.е. `<Suspense>` выше по дереву).
  */
-export async function useI18nScope(blocks: string | string[], options: UseI18nScopeOptions = {}): Promise<I18nScope> {
+export async function useI18nScope(blocks: string | readonly string[], options: UseI18nScopeOptions = {}): Promise<I18nScope> {
   const { loads, scope } = setupScope(blocks, options)
   await Promise.all(loads)
   return scope
@@ -80,13 +86,13 @@ export async function useI18nScope(blocks: string | string[], options: UseI18nSc
  * Синхронный вариант useI18nScope — не требует Suspense.
  * Блоки загружаются в фоне; `ready` сигнализирует о готовности.
  */
-export function useI18nScopeSync(blocks: string | string[], options: UseI18nScopeOptions = {}): I18nScopeSync {
-  const { loads, scope } = setupScope(blocks, options)
-  const ready = ref(false)
+export function useI18nScopeSync(blocks: string | readonly string[], options: UseI18nScopeOptions = {}): I18nScopeSync {
+  const { loads, scope, loaded, isLoaded } = setupScope(blocks, options)
+  const ready = ref(loaded)
   const error = ref<unknown>(null)
 
   // `allSettled` не отклоняется, поэтому обработчик отказов не нужен.
-  void Promise.allSettled(loads).then((results) => {
+  const settled = Promise.allSettled(loads).then((results) => {
     const failed = results.find(result => result.status === 'rejected')
 
     // Отказ уже ушёл в `onError` из `loadConcreteBlock` — вместе с именем
@@ -97,6 +103,17 @@ export function useI18nScopeSync(blocks: string | string[], options: UseI18nScop
 
     ready.value = true
   })
+
+  // Сервер ждёт блоки и здесь: снимок обязан их содержать, а разметка — перевод.
+  // Отдаёт он то состояние, с которого начнёт клиент: блок, не попавший в снимок,
+  // там ещё грузится, и об отказе на сервере клиент не знает.
+  if (getCurrentInstance()) {
+    onServerPrefetch(async () => {
+      await settled
+      ready.value = isLoaded()
+      error.value = null
+    })
+  }
 
   return { ...scope, ready, error }
 }

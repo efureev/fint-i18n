@@ -37,7 +37,12 @@ export async function render(url: string, locale: string) {
 
 Blocks requested through `useI18nScope()` are awaited by `renderToString` via
 `<Suspense>`, so by the time the snapshot is taken everything the page rendered
-is already loaded.
+is already loaded. `useI18nScopeSync()` is awaited as well, with no `<Suspense>`
+needed: the server renders its component once the blocks have settled. `ready` is
+then what the client will start with — `true` if the snapshot carries every block
+of the scope. A block that failed on the server is rendered as still loading, and
+the client requests it again.
+
 
 ## On the client
 
@@ -55,8 +60,9 @@ app.mount('#app')
 ```
 
 `hydrate()` must run **before** mounting. It merges the messages and marks the
-blocks as loaded, so `useI18nScope()` and `loadBlock()` resolve immediately and
-no request is made for what the server already sent.
+blocks as loaded, so `useI18nScope()` and `loadBlock()` resolve immediately,
+`useI18nScopeSync()` starts with `ready` set, and no request is made for what the
+server already sent.
 
 ## Contract and limits
 

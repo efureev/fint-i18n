@@ -131,7 +131,7 @@ An asynchronous composable to manage the scope of translation blocks in a compon
 
 ```typescript
 async function useI18nScope(
-  blocks: string | string[],
+  blocks: string | readonly string[],
   options?: UseI18nScopeOptions,
 ): Promise<I18nScope>;
 
@@ -151,7 +151,7 @@ interface I18nScope {
 ```
 
 **Parameters:**
-- `blocks` (`string | string[]`): Name of the block or an array of block names required by the component. Wildcard patterns (`prefix.*`, `prefix.**`) are supported.
+- `blocks` (`string | readonly string[]`): Name of the block or an array of block names required by the component. Wildcard patterns (`prefix.*`, `prefix.**`) are supported.
 - `options.prefix` (`boolean`, optional): When `true` and a single concrete block is passed, `scope.t('key')` is automatically prefixed with the block name. Ignored (with a console warning) for multiple blocks or patterns.
 
 **Features:**
@@ -164,7 +164,7 @@ Synchronous variant of `useI18nScope` — does **not** require `<Suspense>`. Blo
 
 ```typescript
 function useI18nScopeSync(
-  blocks: string | string[],
+  blocks: string | readonly string[],
   options?: UseI18nScopeOptions,
 ): I18nScopeSync;
 
@@ -175,6 +175,8 @@ interface I18nScopeSync extends I18nScope {
   error: Ref<unknown>;
 }
 ```
+
+If every block is already loaded — after `hydrate()`, or when another component has asked for it — `ready` is `true` from the start. During server rendering the component [waits for its blocks](./ssr.md#on-the-server).
 
 Before `ready` turns `true`, `t()` returns keys that resolve as blocks arrive (the directive/`t()` are reactive, so the UI updates automatically).
 

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { defineComponent } from 'vue'
+import { createApp, defineComponent, effectScope, h, ref, Suspense } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { createFintI18n } from '../../core/instance'
 import type { FintI18n } from '../../core/instance'
@@ -199,5 +199,103 @@ describe('useI18nScope: async variant', () => {
 
     expect(scope.ready.value).toBe(true)
     expect(scope.t('cart.title')).toBe('Cart')
+  })
+})
+
+describe('owner of a scope', () => {
+  const usage = (i18n: FintI18n) => Object.fromEntries((i18n as any).blockUsageCounters)
+  const tick = () => new Promise(resolve => setTimeout(resolve))
+
+  it('releases the block of a page that was left before it finished loading', async () => {
+    const i18n = createFintI18n({
+      locale: 'en',
+      unloadUnusedBlocks: true,
+      loaders: { en: { slow: () => new Promise(() => {}), about: async () => ({ t: 'About' }) } },
+    })
+    const page = (block: string) => defineComponent({
+      async setup() {
+        const { t } = await useI18nScope(block)
+        return () => h('p', t(`${block}.t`))
+      },
+    })
+    const pages = { home: defineComponent(() => () => h('p', 'Home')), slow: page('slow'), about: page('about') }
+    const current = ref<keyof typeof pages>('home')
+    const wrapper = mount(() => h(Suspense, null, { default: () => h(pages[current.value]) }), {
+      global: { plugins: [{ install: (app: any) => installI18n(app, i18n) }] },
+    })
+
+    current.value = 'slow'
+    await tick()
+    current.value = 'about'
+    await tick()
+
+    expect(wrapper.text()).toBe('About')
+    expect(usage(i18n)).toEqual({ about: 1 })
+
+    wrapper.unmount()
+    await tick()
+    expect(usage(i18n)).toEqual({})
+  })
+
+  it('is the effect scope it was created in, not the component that happened to be first', async () => {
+    const i18n = createFintI18n({
+      locale: 'en',
+      unloadUnusedBlocks: true,
+      loaders: { en: { store: async () => ({ t: 'Stored' }) } },
+    })
+    const storeScope = effectScope(true)
+    let store: I18nScopeSync | undefined
+    const { wrapper } = (() => {
+      const Consumer = defineComponent(() => {
+        store ??= storeScope.run(() => useI18nScopeSync('store'))
+        return () => h('i')
+      })
+      return { wrapper: mount(Consumer, { global: { plugins: [{ install: (app: any) => installI18n(app, i18n) }] } }) }
+    })()
+    await tick()
+
+    wrapper.unmount()
+    await tick()
+    expect(store!.t('store.t')).toBe('Stored')
+
+    storeScope.stop()
+    await tick()
+    expect(i18n.getLoadedBlocks()).toEqual({})
+  })
+
+  it('may be an effect scope with no component around', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { store: async () => ({ t: 'Stored' }) } } })
+    const app = createApp({})
+    installI18n(app, i18n)
+
+    // Так Pinia создаёт стор из навигационного хука роутера.
+    const store = app.runWithContext(() => effectScope(true).run(() => useI18nScopeSync('store'))!)
+    await tick()
+
+    expect(store.t('store.t')).toBe('Stored')
+    expect(warnings).not.toHaveBeenCalled()
+    warnings.mockRestore()
+  })
+
+  it('a block shared by two pages is not reloaded on the way from one to the other', async () => {
+    const shared = vi.fn(async () => ({ t: 'S' }))
+    const i18n = createFintI18n({ locale: 'en', unloadUnusedBlocks: true, loaders: { en: { shared } } })
+    const page = (name: string) => defineComponent(() => {
+      const { t } = useI18nScopeSync('shared')
+      return () => h('p', name + t('shared.t'))
+    })
+    const pages = [page('a'), page('b')]
+    const current = ref(0)
+    const wrapper = mount(() => h(pages[current.value]), {
+      global: { plugins: [{ install: (app: any) => installI18n(app, i18n) }] },
+    })
+    await tick()
+
+    current.value = 1
+    await tick()
+
+    expect(wrapper.text()).toBe('bS')
+    expect(shared).toHaveBeenCalledTimes(1)
   })
 })
