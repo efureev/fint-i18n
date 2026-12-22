@@ -14,6 +14,8 @@ yarn playground:build    # единственный гейт типов для p
 yarn playground:ssr      # SSR-витрина на :3100 (node-сервер + vite middleware)
 yarn playground:ssr:build   # сборка client+server; гейт типов SSR-витрины
 yarn playground:ssr:prod    # тот же сервер поверх собранного dist
+node .claude/skills/verify/smoke.mjs <каталог>   # обе витрины в headless Chrome:
+                         # путь пользователя, снимки, код выхода
 
 # качество
 yarn check:messages      # гейт CI: словари playground — паритет локалей,
