@@ -365,7 +365,14 @@ export default defineConfig({
 
 The locales directory is the same one
 [`fint-i18n-check-messages`](./tooling.md) understands: `<locale>/<block>.json`
-(nested folders become dots in the block name) or a flat `<locale>.json`.
+(nested folders become dots in the block name) or a flat `<locale>.json`. A
+relative path is resolved against the `root` of the Vite project, and against the
+working directory if the project has no such folder.
+
+A regional locale is written to the file its block came from. With loaders for `ru`
+only, an edit made under `ru-RU` goes into `ru/common.json`: a separate
+`ru-RU/common.json` with a single key would hide the rest of the block after a
+restart.
 
 The plugin declares `apply: 'serve'`: the endpoint writes files, and in a
 production build it does not exist in any form.

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingHttpHeaders } from 'node:http'
 import { dirname, join, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
+import { dictionaryChain } from './locale-chain'
 
 const ENDPOINT = '/__fint-i18n/messages'
 const SAFE_SEGMENT = /^(?!__proto__$)[\w-]+$/
@@ -11,6 +12,9 @@ export interface FintI18nDevtoolsOptions {
    * Каталог локалей — тот же, что понимает `fint-i18n-check-messages`:
    * `<локаль>/<блок>.json` (вложенные папки дают точки в имени блока) либо
    * плоский `<локаль>.json`.
+   *
+   * Относительный путь считается от `root` проекта, а если там такого каталога
+   * нет — от рабочего.
    */
   locales: string
 }
@@ -121,6 +125,22 @@ function readDictionary(file: string): { content: Record<string, unknown>, inden
 }
 
 /**
+ * Словари, из которых приехали сообщения локали, от ближнего к дальнему. `ru-RU`
+ * без своих файлов обслуживает `ru`, и заводить ей файл с одним ключом нельзя:
+ * после перезапуска он заслонил бы собой весь блок.
+ */
+function findDictionaries(root: string, locale: string): { path: string, flat: boolean }[] {
+  const found = dictionaryChain(locale).flatMap((tag) => {
+    const dir = join(root, tag)
+    // Плоская раскладка (`ru.json`) и каталог (`ru/*.json`) — обе законны.
+    if (existsSync(dir)) return [{ path: dir, flat: false }]
+    return existsSync(`${dir}.json`) ? [{ path: `${dir}.json`, flat: true }] : []
+  })
+
+  return found.length > 0 ? found : [{ path: join(root, locale), flat: false }]
+}
+
+/**
  * Записывает патч в словари. Возвращает пути изменённых файлов. Сначала патч
  * целиком проверяется: отказ на одном из ключей не должен оставить на диске
  * половину.
@@ -135,12 +155,12 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
   for (const locale in patch) {
     if (!SAFE_SEGMENT.test(locale)) throw new Error(`[fint-i18n] unsafe locale name: ${locale}`)
 
-    // Плоская раскладка (`ru.json`) и каталог (`ru/*.json`) — обе законны.
-    const flatFile = join(root, `${locale}.json`)
-    const localeDir = join(root, locale)
-    const flat = existsSync(flatFile) && !existsSync(localeDir)
+    const dictionaries = findDictionaries(root, locale)
 
     for (const [path, value] of flatten(patch[locale])) {
+      // У региона могут быть свои только некоторые блоки: ищем файл по цепочке.
+      const { path: dictionary, flat }
+        = dictionaries.find(({ path: at, flat }) => flat || existsSync(resolveTarget(at, path).file)) ?? dictionaries[0]
       const nameless = !flat && !SAFE_SEGMENT.test(path[0])
       // В каталожной раскладке файл — это блок. Ключу без блока и ключу, чей блок
       // не годится в имя файла, места там нет, и заготовку из-за них не бросают.
@@ -151,7 +171,7 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
         throw new Error(`[fint-i18n] unsafe key path: ${path.join('.')}`)
       }
 
-      const { file, rest } = flat ? { file: flatFile, rest: path } : resolveTarget(localeDir, path)
+      const { file, rest } = flat ? { file: dictionary, rest: path } : resolveTarget(dictionary, path)
 
       if (!resolve(file).startsWith(root + sep)) {
         throw new Error(`[fint-i18n] refusing to write outside ${root}`)
@@ -187,13 +207,18 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
  * должно существовать ни в каком виде.
  */
 export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
-  const root = resolve(options.locales)
+  let root = resolve(options.locales)
   /** Что плагин записал сам: путь в нотации Vite → содержимое. */
   const own = new Map<string, string>()
 
   return {
     name: 'fint-i18n-devtools',
     apply: 'serve',
+
+    configResolved(config) {
+      const fromProject = resolve(config.root, options.locales)
+      if (existsSync(fromProject) || !existsSync(root)) root = fromProject
+    },
 
     // Правка из панели уже применена в памяти страницы. Перезагрузка по ней
     // сбросила бы и саму панель, и состояние приложения.
@@ -207,40 +232,30 @@ export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
 
     configureServer(server) {
       server.middlewares.use(ENDPOINT, (req, res) => {
+        res.setHeader('content-type', 'application/json')
+        const refuse = (status: number, error: string) => {
+          res.statusCode = status
+          res.end(JSON.stringify({ ok: false, error }))
+        }
+
         if (req.method === 'GET') {
-          res.setHeader('content-type', 'application/json')
           res.end(JSON.stringify({ ok: true, locales: root }))
           return
         }
 
-        if (req.method !== 'POST') {
-          res.statusCode = 405
-          res.end()
-          return
-        }
+        if (req.method !== 'POST') return refuse(405, 'only GET and POST are supported')
 
         // Чужая страница может послать POST на localhost, но только «простым»
         // запросом: с JSON браузер сначала спросит разрешения. Получить его она
         // может при `server.cors: true`, поэтому проверяется и сам источник.
-        if (isForeign(req.headers)) {
-          res.statusCode = 403
-          res.end()
-          return
-        }
-
-        if (!req.headers['content-type']?.startsWith('application/json')) {
-          res.statusCode = 415
-          res.end()
-          return
-        }
+        if (isForeign(req.headers)) return refuse(403, 'a request from another site is refused')
+        if (!req.headers['content-type']?.startsWith('application/json')) return refuse(415, 'application/json is expected')
 
         let body = ''
         // Без этого многобайтный символ на стыке двух чанков превращается в мусор.
         req.setEncoding('utf8')
         req.on('data', (chunk) => { body += chunk })
         req.on('end', () => {
-          res.setHeader('content-type', 'application/json')
-
           try {
             const { patch, overwrite } = JSON.parse(body || '{}')
             const written = writePatch(root, patch ?? {}, overwrite === true)
@@ -249,8 +264,7 @@ export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
             res.end(JSON.stringify({ ok: true, written }))
           }
           catch (error) {
-            res.statusCode = 400
-            res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+            refuse(400, error instanceof Error ? error.message : String(error))
           }
         })
       })

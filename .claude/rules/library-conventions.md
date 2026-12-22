@@ -49,6 +49,7 @@ paths:
 `vite.config.ts` (иначе сборка потянет их в бандл), а путь эндпоинта
 продублирован строкой в `src/devtools/dev-server.ts` — слои развязаны намеренно,
 и равенство констант стережёт тест `src/vite/__tests__/write-patch.test.ts`.
+Он же сверяет `dictionaryChain` из `src/vite/locale-chain.ts` с `tagChain` ядра.
 
 Седьмая точка есть только у `devtools`: токен версии `__FINT_I18N_VERSION__`
 подставляется через `define` — в `vite.config.ts` для сборки и в

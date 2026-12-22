@@ -42,6 +42,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   block that was already loaded, `onTranslate` broke the render. The error goes to
   `console.error` and the other subscribers run. `beforeLoadBlock` can still forbid
   a load by throwing.
+- **A relative `locales` of the dev-server plugin is resolved against the `root` of
+  the Vite project**, so it also works when Vite is started from the root of a
+  monorepo. A path relative to the working directory keeps working if the project
+  has no such folder.
 - **`isBlockLoaded()` understands a wildcard pattern**: `true` when every block it
   stands for is loaded. It used to be `false` always.
 - **`PersistencePlugin` restores a regional locale as it was saved.** With loaders
@@ -162,7 +166,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   created a file with an `undefined` key. Editing a value in the panel no longer
   reloads the page. A key with spaces or non-Latin letters inside a block is written,
   and one that has no place in the files no longer cancels the whole stub; a refused
-  patch leaves no half of itself on disk; the indentation of a file is kept.
+  patch leaves no half of itself on disk; the indentation of a file is kept. An edit
+  made under `ru-RU` goes into the dictionary the block came from instead of a new
+  file that hid the rest of it. The panel shows why a request was refused.
 - **Devtools:** `detach()` overwrote a wrapper somebody else had put on top;
   the collapsed panel kept the metrics subscription; the `alt+i` hotkey did not
   work on macOS or in a Cyrillic layout; a set of plural forms was counted as

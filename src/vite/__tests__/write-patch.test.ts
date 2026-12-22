@@ -4,8 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DEV_SERVER_ENDPOINT } from '../../devtools/dev-server'
+import { tagChain } from '../../core/negotiate'
+import { DEV_SERVER_ENDPOINT, createDevServer } from '../../devtools/dev-server'
 import { FINT_I18N_DEVTOOLS_ENDPOINT, fintI18nDevtools, flatten, resolveTarget, setDeep, writePatch } from '../index'
+import { dictionaryChain } from '../locale-chain'
 
 function fixture(files: Record<string, unknown>) {
   const root = mkdtempSync(join(tmpdir(), 'fint-vite-'))
@@ -474,5 +476,110 @@ describe('горячая замена', () => {
     // Возврат к тому, что когда-то записал плагин, — тоже чужая правка.
     writeFileSync(join(root, 'en/common.json'), own)
     expect(await update('en/common.json')).toBeUndefined()
+  })
+})
+
+describe('региональная локаль', () => {
+  const relative = (root: string, files: string[]) => files.map(file => file.slice(root.length + 1))
+
+  it('цепочка тегов та же, что у ядра', () => {
+    for (const tag of ['ru', 'ru-RU', 'zh-TW', 'zh-Hant-TW', 'sr-Latn', 'pt-BR', 'bad_tag']) {
+      expect(dictionaryChain(tag)).toEqual(tagChain(tag))
+    }
+  })
+
+  it.each([
+    ['каталог', { 'ru/common.json': { hello: 'Привет', bye: 'Пока' } }, 'ru/common.json'],
+    ['плоский файл', { 'ru.json': { common: { hello: 'Привет', bye: 'Пока' } } }, 'ru.json'],
+  ])('правка уходит в словарь, из которого блок приехал, — %s', (_, files, target) => {
+    const root = fixture(files)
+
+    const written = writePatch(root, { 'ru-RU': { common: { hello: 'Здравствуйте' } } }, true)
+
+    expect(relative(root, written)).toEqual([target])
+    expect(JSON.stringify(read(root, target))).toContain('"hello":"Здравствуйте","bye":"Пока"')
+  })
+
+  it('каталог региона неполон: чужой блок пишется туда, где он лежит, свой — в регион', () => {
+    const root = fixture({ 'ru/common.json': { a: 'x' }, 'ru-RU/legal.json': { b: 'y' } })
+
+    const written = writePatch(root, { 'ru-RU': { common: { a: '1' }, legal: { b: '2' }, fresh: { c: '3' } } }, true)
+
+    expect(relative(root, written).sort()).toEqual(['ru-RU/fresh.json', 'ru-RU/legal.json', 'ru/common.json'])
+  })
+
+  it('тайваньский правит традиционные иероглифы, а не упрощённые', () => {
+    const root = fixture({ 'zh/common.json': { a: '简' }, 'zh-Hant/common.json': { a: '繁' } })
+
+    expect(relative(root, writePatch(root, { 'zh-TW': { common: { a: '新' } } }, true))).toEqual(['zh-Hant/common.json'])
+  })
+
+  it('словаря нет ни у одного предка — заводится каталог самой локали', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    expect(relative(root, writePatch(root, { 'ru-RU': { common: { a: '1' } } }, true))).toEqual(['ru-RU/common.json'])
+  })
+})
+
+describe('каталог локалей и корень проекта', () => {
+  const locales = (config: { root: string }, path: string) => {
+    const plugin = fintI18nDevtools({ locales: path }) as any
+    let handler!: RequestListener
+    plugin.configResolved(config)
+    plugin.configureServer({ middlewares: { use: (_path: string, fn: RequestListener) => { handler = fn } } })
+    let body = ''
+    handler({ method: 'GET', headers: {} } as any, { setHeader: () => {}, end: (text: string) => { body = text } } as any)
+
+    return JSON.parse(body).locales
+  }
+
+  it('относительный путь считается от корня Vite: запускают и не из папки приложения', () => {
+    const root = fixture({ 'src/locales/en/common.json': {} })
+
+    expect(locales({ root }, 'src/locales')).toBe(join(root, 'src/locales'))
+  })
+
+  it('путь от рабочего каталога остаётся в силе, если от корня такого нет', () => {
+    const root = fixture({})
+
+    expect(locales({ root }, 'playground/src/i18n/locales')).toBe(join(process.cwd(), 'playground/src/i18n/locales'))
+  })
+
+  it('абсолютный путь остаётся собой', () => {
+    const root = fixture({})
+
+    expect(locales({ root: '/elsewhere' }, root)).toBe(root)
+  })
+})
+
+describe('отказ эндпоинта доезжает до панели словами', () => {
+  it.each([
+    ['чужой сайт', { 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }, 'another site'],
+    ['не JSON', { 'content-type': 'text/plain' }, 'application/json'],
+  ])('%s', async (_, headers, reason) => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+    const server = createServer(handler(root) as unknown as RequestListener)
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+    const { port } = server.address() as AddressInfo
+
+    // Заголовок `Sec-Fetch-Site` из `fetch` не выставить: подменяется сам запрос.
+    const original = globalThis.fetch
+    globalThis.fetch = (() => new Promise((resolve, reject) => {
+      const outgoing = request({ port, host: '127.0.0.1', method: 'POST', headers }, (response) => {
+        let text = ''
+        response.on('data', (chunk) => { text += chunk })
+        response.on('end', () => resolve(new Response(text, { status: response.statusCode })))
+      })
+      outgoing.on('error', reject)
+      outgoing.end('{}')
+    }))
+
+    try {
+      await expect(createDevServer(`http://127.0.0.1:${port}/`).write({ en: {} })).rejects.toThrow(reason)
+    }
+    finally {
+      globalThis.fetch = original
+      server.close()
+    }
   })
 })
