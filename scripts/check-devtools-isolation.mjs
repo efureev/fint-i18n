@@ -112,7 +112,7 @@ for (const entry of PRODUCTION_ENTRIES) {
 }
 
 if (failed) {
-  console.error('\nDevtools must stay out of every production entry — see DEVTOOLS-SPEC.md, section 3.')
+  console.error('\nDevtools must stay out of every production entry — see docs/en/devtools.md.')
   process.exit(1)
 }
 
