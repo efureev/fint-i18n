@@ -266,3 +266,69 @@ describe('options passed as undefined', () => {
     i18n.dispose()
   })
 })
+
+describe('две вкладки', () => {
+  /** Общее хранилище: событие получает только другая вкладка и отдельной задачей, как в браузере. */
+  function openTabs() {
+    let value: string | null = null
+    const tabs: { listeners: ((event: any) => void)[] }[] = []
+    const loaders = { en: { a: async () => ({ x: 'en' }) }, ru: { a: async () => ({ x: 'ru' }) }, es: { a: async () => ({ x: 'es' }) } }
+
+    const open = () => {
+      const tab = { listeners: [] as ((event: any) => void)[] }
+      tabs.push(tab)
+      const storage = {
+        getItem: () => value,
+        setItem: (key: string, next: string) => {
+          if (next === value) return
+          value = next
+          for (const other of tabs) {
+            if (other !== tab) setTimeout(() => other.listeners.forEach(listener => listener({ key, newValue: next })))
+          }
+        },
+      } as unknown as Storage
+
+      const listen = vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: any) => {
+        if (type === 'storage') tab.listeners.push(listener)
+      })
+      const i18n = createFintI18n({ locale: 'en', loaders, plugins: [new PersistencePlugin({ storage })] })
+      listen.mockRestore()
+
+      const switches: string[] = []
+      i18n.hooks.on('onLocaleChange', ({ locale }) => { switches.push(locale) })
+
+      return { i18n, switches }
+    }
+
+    return { first: open(), second: open(), stored: () => value }
+  }
+
+  const settle = () => new Promise(resolve => setTimeout(resolve, 50))
+
+  it('два переключения подряд не гоняют язык между вкладками', async () => {
+    const { first, second, stored } = openTabs()
+
+    void first.i18n.setLocale('ru')
+    void first.i18n.setLocale('en')
+    await settle()
+
+    expect(first.switches).toEqual(['ru', 'en'])
+    expect(second.switches).toEqual(['ru', 'en'])
+    expect(stored()).toBe('en')
+  })
+
+  it('собственный выбор во второй вкладке доезжает до первой', async () => {
+    const { first, second, stored } = openTabs()
+
+    await first.i18n.setLocale('ru')
+    await settle()
+    await second.i18n.setLocale('es')
+    await settle()
+    await second.i18n.setLocale('ru')
+    await settle()
+
+    expect(first.i18n.locale.value).toBe('ru')
+    expect(first.switches).toEqual(['ru', 'es', 'ru'])
+    expect(stored()).toBe('ru')
+  })
+})

@@ -112,8 +112,17 @@ export class PersistencePlugin implements FintI18nPlugin {
     const saved = resolveStored(storage.getItem(storageKey))
     if (saved !== null) void i18n.setLocale(saved)
 
+    // Локаль из другой вкладки там уже записана. Записать её ещё раз значило бы
+    // вернуть отправителю событием, а тот к тому времени мог уйти на следующую:
+    // вкладки переключали бы друг друга без конца.
+    let received: Locale | null = null
+
     // Save on change
     this.subscriptions.add(i18n, i18n.hooks.on('onLocaleChange', ({ locale }) => {
+      const echo = locale === received
+      received = null
+      if (echo) return
+
       try {
         storage.setItem(storageKey, locale)
       }
@@ -129,7 +138,10 @@ export class PersistencePlugin implements FintI18nPlugin {
         if (event.key !== storageKey) return
 
         const next = resolveStored(event.newValue)
-        if (next !== null) void i18n.setLocale(next)
+        if (next === null) return
+
+        received = next
+        void i18n.setLocale(next)
       }
       window.addEventListener('storage', onStorage)
       this.subscriptions.add(i18n, () => window.removeEventListener('storage', onStorage))
