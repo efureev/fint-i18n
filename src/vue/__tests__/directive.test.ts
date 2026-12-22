@@ -217,6 +217,22 @@ describe('v-t: getSSRProps', () => {
     expect(directive.getSSRProps!({ value: 'no.key', modifiers: {} } as any, null as any)).toEqual({ textContent: 'no.key' })
   })
 
+  it('.preserve показывает перевод, который совпал с ключом', async () => {
+    const i18n = createFintI18n({ locale: 'ru' })
+    i18n.mergeMessages('ru', 'Cancel', 'Отмена')
+    i18n.mergeMessages('en', 'Cancel', 'Cancel')
+    const wrapper = mount(defineComponent({
+      directives: { t: createVTDirective(i18n) },
+      template: '<b v-t.preserve="\'Cancel\'">…</b>',
+    }))
+    expect(wrapper.text()).toBe('Отмена')
+
+    await i18n.setLocale('en')
+    await nextTick()
+
+    expect(wrapper.text()).toBe('Cancel')
+  })
+
   it('не пересоздаёт текстовый узел, если текст не изменился', async () => {
     const i18n = createFintI18n({ locale: 'en' })
     i18n.mergeMessages('en', 'common', { hello: 'Hello' })

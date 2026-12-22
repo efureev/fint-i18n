@@ -81,9 +81,10 @@ function resolveText(binding: DirectiveBinding<VTDirectiveValue>, i18n: FintI18n
   if (!parsed) return undefined
 
   const result = i18n.t(parsed.key, parsed.params)
-  const missing = result === parsed.key
+  if (result !== parsed.key || !(binding.modifiers as VTDirectiveModifiers).preserve) return result
 
-  return missing && (binding.modifiers as VTDirectiveModifiers).preserve ? undefined : result
+  // Перевод бывает и равен ключу: `Cancel` по-английски — `Cancel`.
+  return i18n.te(parsed.key) ? result : undefined
 }
 
 function update(el: HTMLElement, binding: DirectiveBinding<VTDirectiveValue>, i18n: FintI18n) {
