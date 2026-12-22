@@ -7,6 +7,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-22
+
 ### Security
 
 - **A `__proto__` key in a dictionary no longer reaches `Object.prototype`.** A
