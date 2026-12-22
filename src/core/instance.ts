@@ -715,7 +715,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       previousSnapshot = snapshot
 
       // Ошибка одного блока не должна отменять загрузку остальных. Репортить
-      // её здесь не нужно: это уже сделал `loadConcreteBlock`, а второй репорт
+      // её здесь не нужно: это уже сделал `startLoading`, а второй репорт
       // приходил бы подписчику `onError` дублем.
       const loadPromise = (async () => {
         await Promise.allSettled(blocks.map(blockName => this.loadBlock(blockName, locale)))

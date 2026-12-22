@@ -68,7 +68,7 @@ The `v-t` directive allows you to set an element's text content declaratively. I
 If you need to access translations outside of Vue components (e.g., in Pinia stores or a router), use the instance directly.
 
 > [!IMPORTANT]
-> To do this, you must save the instance during creation or obtain it via `useFintI18n()` inside a lifecycle hook.
+> To do this, you must save the instance during creation or obtain it via `useFintI18n()` where `inject()` works: in `setup()` or in a Pinia store.
 
 ```typescript
 // src/store/user.ts

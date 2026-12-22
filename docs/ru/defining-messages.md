@@ -38,7 +38,7 @@
 ```json
 {
   "files": {
-    "=0": "нет файлов",
+    "=0": "no files",
     "one": "{n} file",
     "other": "{n} files"
   },

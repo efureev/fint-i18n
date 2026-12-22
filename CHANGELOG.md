@@ -191,6 +191,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Docs
 
+- **`loadBlock()` loads a block for one locale and does not register it**, so
+  `setLocale()` leaves it behind. The guide now says so and shows the pair with
+  `registerUsage()`; `isBlockLoaded()` is described as not reactive.
 - New in both languages: SSR together with `PersistencePlugin` and with `v-t` on an
   element that has content, releasing a request's instance, `fint-i18n` next to
   `vue-i18n`, `addLoaders()` for a block already loaded, exceptions in subscribers,

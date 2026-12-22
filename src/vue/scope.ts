@@ -95,7 +95,7 @@ export function useI18nScopeSync(blocks: string | readonly string[], options: Us
   const settled = Promise.allSettled(loads).then((results) => {
     const failed = results.find(result => result.status === 'rejected')
 
-    // Отказ уже ушёл в `onError` из `loadConcreteBlock` — вместе с именем
+    // Отказ уже ушёл в `onError` из `startLoading` — вместе с именем
     // блока и локалью. Второй лог отсюда был бы дублем без новых сведений.
     if (failed) {
       error.value = failed.reason

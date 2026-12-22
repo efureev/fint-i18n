@@ -23,6 +23,7 @@ Current scenarios in `bench/core.bench.ts` — the cost of a single call:
 
 - Cold compile for `compileTemplate()` and `compilePluralForms()`.
 - Steady-state translation via `i18n.t()` after cache warmup, plain and plural.
+- The same call with an `onTranslate` subscriber — the price of being observed.
 - Nested lookup for an already compiled key.
 - `n()` / `d()` with a cached formatter, against constructing `Intl.NumberFormat`.
 - `setLocale()` with already registered used blocks.

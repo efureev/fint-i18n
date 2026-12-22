@@ -240,3 +240,35 @@ describe('docs: api → the active item of a language switcher', () => {
     expect([available, active]).toEqual([['en', 'ru'], 'ru'])
   })
 })
+
+describe('docs: blocks → manual loading', () => {
+  const loaders = {
+    en: { admin: async () => ({ title: 'Admin' }) },
+    ru: { admin: async () => ({ title: 'Админка' }) },
+  }
+
+  it('a bare loadBlock() leaves the block behind on a locale switch', async () => {
+    const { loadBlock, setLocale, t } = createFintI18n({ locale: 'en', loaders })
+
+    await loadBlock('admin')
+    await setLocale('ru')
+
+    expect(t('admin.title')).toBe('admin.title')
+  })
+
+  it('runs the registerUsage example as written', async () => {
+    const { loadBlock, registerUsage, unregisterUsage, setLocale, t, te } = createFintI18n({
+      locale: 'en',
+      unloadUnusedBlocks: true,
+      loaders,
+    })
+
+    registerUsage('admin')
+    await loadBlock('admin')
+    await setLocale('ru')
+    expect(t('admin.title')).toBe('Админка')
+
+    unregisterUsage('admin')
+    expect(te('admin.title')).toBe(false)
+  })
+})

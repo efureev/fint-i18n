@@ -39,18 +39,19 @@ paths:
 | --- | --- |
 | `BasicSection` | `t()`, параметры, экранирование |
 | `DirectiveSection` | `v-t`, модификаторы `.once`/`.preserve` |
-| `LazyLoadSection` | ручной `loadBlock` |
+| `LazyLoadSection` | `defineAsyncComponent` со своим `useI18nScope` под `<Suspense>` |
 | `PartialBlocksSection` | собственный лоадер против восходящего резолвинга (`page.terms` → `page`) |
 | `WildcardSection` | `prefix.*` (для `**` в витрине нет достаточно глубокого блока) |
 | `FallbackSection` | `fallbackLocale` + `preloadFallback` |
 | `ScopeSyncSection` | `useI18nScopeSync` без `<Suspense>` |
-| `MemorySection` | reference counting, `unloadUnusedBlocks` |
+| `MemorySection` | счётчик использований, `loadUsedBlocks`, ручной `unloadBlock` |
 | `DynamicLoadersSection` | `addLoaders()` в рантайме (блок `announce`) |
 | `PluralSection` | формы CLDR, `selectPluralCategory` |
 | `FormatSection` | `useI18nFormat()` — `n()`/`d()` |
 | `IntrospectionSection` | `te()` и `getAvailableLocales()` |
 | `SubtreeSection` | `tm()` — переводы как данные |
 | `RetrySection` | опция `retry` и `dispose()` на отдельном инстансе |
+| `NegotiationSection` | `negotiateLocale()` и региональные подтеги |
 
 Переключатель локали — `components/LocaleSwitcher.vue`, сегментированный контрол.
 Состав кнопок берётся из `getAvailableLocales()`, подписи — из `Intl.DisplayNames`

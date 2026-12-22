@@ -46,7 +46,7 @@ interface RetryOptions {
   - `plugins` (`FintI18nPlugin[]`, optional): Array of plugins to extend functionality.
   - `preloadFallback` (`boolean`, optional, default `false`): When `true`, every `loadBlock()` also loads the same block for `fallbackLocale`. Without it, fallback only works against messages that happen to be already loaded.
   - `unloadUnusedBlocks` (`boolean`, optional, default `false`): When `true`, a block is removed from memory (messages + compilation cache) once its usage counter drops to zero (the last component that requested it via `useI18nScope` is unmounted). See [Blocks → Lifecycle and Memory](./blocks.md#lifecycle-and-memory).
-  - `retry` (`RetryOptions`, optional): Retry a loader that failed. Off by default — a single attempt, exactly as before 0.6.0. See [Retrying a failed load](#retrying-a-failed-load).
+  - `retry` (`RetryOptions`, optional): Retry a loader that failed. Off by default: a loader gets a single attempt. See [Retrying a failed load](#retrying-a-failed-load).
 
 **Returns:** A `FintI18n<Schema>` instance.
 
@@ -247,7 +247,7 @@ interface TranslateOptions {
 
 ### `setLocale(locale)`
 
-Changes the current application locale. Before switching it awaits loading of any registered-but-not-yet-loaded blocks for the target locale, so raw keys are never shown. Concurrent calls are coalesced — only the last requested locale is applied. Asking for the current locale counts too: it cancels a switch that is still loading.
+Changes the current application locale. Before switching it awaits loading of the blocks **registered** as used and not yet loaded for the target locale, so none of them shows raw keys. A block nobody registered, such as one loaded with a bare `loadBlock()`, is not among them — see [Blocks → Manual Loading](./blocks.md#2-manual-loading-loadblock). Concurrent calls are coalesced — only the last requested locale is applied. Asking for the current locale counts too: it cancels a switch that is still loading.
 
 ```typescript
 declare function setLocale(locale: Locale): Promise<void>;
@@ -257,7 +257,7 @@ declare function setLocale(locale: Locale): Promise<void>;
 
 ### `loadBlock(blockName, locale?)`
 
-Asynchronously loads the specified message block.
+Asynchronously loads the specified message block — for one locale. It does not register the usage, so `setLocale()` will not load the block for the next one; pair it with `registerUsage()` if the text stays on screen.
 
 ```typescript
 declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
@@ -376,7 +376,7 @@ re-render.
 
 ### `isBlockLoaded(blockName, locale?)`
 
-Returns whether a block is already loaded for the given locale — by itself or as part of a loaded parent. A parent does not count if a closer loader would serve the block: that loader has not run yet. For a wildcard pattern the answer is about all the blocks it expands to.
+Returns whether a block is already loaded for the given locale — by itself or as part of a loaded parent. A parent does not count if a closer loader would serve the block: that loader has not run yet. For a wildcard pattern the answer is about all the blocks it expands to. The answer is **not reactive**: a component that shows it has to ask again after a load or a locale switch.
 
 ```typescript
 declare function isBlockLoaded(blockName: string, locale?: Locale): boolean;

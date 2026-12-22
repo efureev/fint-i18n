@@ -159,13 +159,13 @@ docs/{en,ru}/           11 зеркальных разделов
 
 **Плагины**
 
-- `new PersistencePlugin({ key?, storage?, syncTabs? })`
+- `new PersistencePlugin({ key?, storage?, syncTabs?, allowedLocales? })`
 - `new BridgePlugin({ i18n, priority?: 'fint' | 'vue-i18n' })`
 - `new HookLoggerPlugin({ logger?, prefix? })`
 
 **Devtools** (`@feugene/fint-i18n/devtools`, только dev)
 
-- `createDevtools(i18n?, { name?, eventLimit?, bridge? })` → плагин со
+- `createDevtools(i18n?, { name?, eventLimit?, bridge?, devServerEndpoint? })` → плагин со
   `snapshot()`, `events`, `subscribe()`, `clearEvents()`, `detach()`
 - `window.__FINT_I18N_DEVTOOLS__`: `list()`, `snapshot(name?)`, `events(name?)`,
   `waitFor(block, locale?, options?)`

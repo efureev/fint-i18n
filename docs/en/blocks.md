@@ -40,6 +40,25 @@ await loadBlock('admin')
 console.log('Block loaded!')
 ```
 
+> [!IMPORTANT]
+> `loadBlock()` brings the block for **one** locale and does not register it as used.
+> `setLocale()` loads only registered blocks for the next language, so after a switch
+> the texts of `admin` turn into the fallback language or into raw keys. If the block
+> stays on screen, register it as well:
+
+```typescript
+const { loadBlock, registerUsage, unregisterUsage } = useFintI18n()
+
+registerUsage('admin')
+await loadBlock('admin')
+
+// when the texts are no longer needed
+unregisterUsage('admin')
+```
+
+`useI18nScope()` does both on its own. For the blocks an application needs from the
+start there is `registerBlocks()` with `loadUsedBlocks()`.
+
 ## Can I Work Without Blocks?
 
 Technically, **yes**, but in practice, you are always using at least one block.

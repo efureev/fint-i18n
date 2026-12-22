@@ -23,6 +23,7 @@ yarn bench
 
 - cold compile для `compileTemplate()` и `compilePluralForms()`;
 - steady-state перевод через `i18n.t()` после прогрева кэша, обычный и плюральный;
+- тот же вызов с подписчиком `onTranslate` — цена наблюдения;
 - nested lookup для уже скомпилированного ключа;
 - `n()` / `d()` с кэшем форматтеров против конструирования `Intl.NumberFormat`;
 - `setLocale()` при наличии уже зарегистрированных used blocks.
