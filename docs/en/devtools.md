@@ -380,12 +380,19 @@ lights up in the header and from then on:
 The stub **never overwrites an existing value**. That matters more than it
 sounds: a key lands in the missing list also when it does exist in the file and
 the block simply was not loaded at the time. Without that guard, "create what is
-missing" would erase translations. Two kinds of keys are skipped for the same
-reason: a key inside a set of plural forms, which would stop being one, and a key
-without a block when every block has a file of its own.
+missing" would erase translations. A key inside a set of plural forms is skipped
+for the same reason: the set would stop being one. When every block has a file of
+its own, so are a key without a block and a key whose block cannot be a file name,
+such as `Settings page.title` — there is no file to put them into.
 
-Dictionary formatting is preserved — two spaces and a trailing newline, like
-every other file.
+The page is not reloaded by such a write: the edit is already in memory. A change
+made to the same file in an editor reloads it as usual, and so does a **new** file
+if the loaders are collected by `import.meta.glob`: their list has changed.
+
+A patch is checked as a whole before anything is written, so a refused key leaves
+every file as it was. The outcome — how many files were written or why the patch
+was refused — is shown in the tab. The indentation of the file is kept; a new file
+gets two spaces.
 
 The client is available directly too:
 

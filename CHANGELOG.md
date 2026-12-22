@@ -113,7 +113,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Dev-server plugin:** a Cyrillic character split between two network chunks was
   written as garbage; a stub for a missing key could replace a translation
   standing on its path or break a set of plural forms; a key without a block
-  created a file with an `undefined` key.
+  created a file with an `undefined` key. Editing a value in the panel no longer
+  reloads the page. A key with spaces or non-Latin letters inside a block is written,
+  and one that has no place in the files no longer cancels the whole stub; a refused
+  patch leaves no half of itself on disk; the indentation of a file is kept.
 - **Devtools:** `detach()` overwrote a wrapper somebody else had put on top;
   the collapsed panel kept the metrics subscription; the `alt+i` hotkey did not
   work on macOS or in a Cyrillic layout; a set of plural forms was counted as

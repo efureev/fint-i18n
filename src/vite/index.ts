@@ -19,9 +19,14 @@ export interface MessagePatch {
   [locale: string]: Record<string, unknown>
 }
 
-/** Куда лечь ключу и что от его пути останется внутри файла. */
+/**
+ * Куда лечь ключу и что от его пути останется внутри файла. В имя файла идут
+ * только безопасные сегменты: путь пришёл по сети.
+ */
 export function resolveTarget(localeDir: string, path: string[]): { file: string, rest: string[] } {
-  for (let i = path.length - 1; i >= 1; i--) {
+  const unsafe = path.findIndex(segment => !SAFE_SEGMENT.test(segment))
+
+  for (let i = Math.min(path.length - 1, unsafe < 0 ? path.length : unsafe); i >= 1; i--) {
     const candidate = `${join(localeDir, ...path.slice(0, i))}.json`
     if (existsSync(candidate)) return { file: candidate, rest: path.slice(i) }
   }
@@ -102,11 +107,13 @@ function isForeign(headers: IncomingHttpHeaders): boolean {
   }
 }
 
-function readJson(file: string): Record<string, unknown> {
-  if (!existsSync(file)) return {}
+function readDictionary(file: string): { content: Record<string, unknown>, indent: string } {
+  if (!existsSync(file)) return { content: {}, indent: '  ' }
+
+  const source = readFileSync(file, 'utf8')
 
   try {
-    return JSON.parse(readFileSync(file, 'utf8'))
+    return { content: JSON.parse(source), indent: /\n([ \t]+)\S/.exec(source)?.[1] ?? '  ' }
   }
   catch {
     throw new Error(`[fint-i18n] cannot parse ${file}`)
@@ -114,14 +121,16 @@ function readJson(file: string): Record<string, unknown> {
 }
 
 /**
- * Записывает патч в словари. Возвращает пути изменённых файлов.
+ * Записывает патч в словари. Возвращает пути изменённых файлов. Сначала патч
+ * целиком проверяется: отказ на одном из ключей не должен оставить на диске
+ * половину.
  *
  * Экспортируется отдельно от плагина, потому что вся содержательная часть —
  * здесь, и проверять её сподручнее без поднятого сервера.
  */
 export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: boolean): string[] {
   const root = resolve(localesRoot)
-  const touched = new Set<string>()
+  const files = new Map<string, [path: string[], value: unknown][]>()
 
   for (const locale in patch) {
     if (!SAFE_SEGMENT.test(locale)) throw new Error(`[fint-i18n] unsafe locale name: ${locale}`)
@@ -132,32 +141,41 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
     const flat = existsSync(flatFile) && !existsSync(localeDir)
 
     for (const [path, value] of flatten(patch[locale])) {
-      if (!path.every(segment => SAFE_SEGMENT.test(segment))) {
+      const nameless = !flat && !SAFE_SEGMENT.test(path[0])
+      // В каталожной раскладке файл — это блок. Ключу без блока и ключу, чей блок
+      // не годится в имя файла, места там нет, и заготовку из-за них не бросают.
+      // Точку внутри сегмента панель прислать не может: по точкам она и режет.
+      if (!flat && (path.length === 1 || (nameless && !overwrite && !path[0].includes('.')))) continue
+
+      if (nameless || path.includes('__proto__')) {
         throw new Error(`[fint-i18n] unsafe key path: ${path.join('.')}`)
       }
 
-      const target = flat
-        ? { file: flatFile, rest: path }
-        : resolveTarget(localeDir, path)
+      const { file, rest } = flat ? { file: flatFile, rest: path } : resolveTarget(localeDir, path)
 
-      // Записываем только внутрь каталога локалей: путь пришёл по сети.
-      if (!resolve(target.file).startsWith(root + sep)) {
+      if (!resolve(file).startsWith(root + sep)) {
         throw new Error(`[fint-i18n] refusing to write outside ${root}`)
       }
 
-      // Ключ без блока: в каталожной раскладке файл — это блок, и класть нечего.
-      if (target.rest.length === 0) continue
-
-      const content = readJson(target.file)
-      if (!setDeep(content, target.rest, value, overwrite)) continue
-
-      mkdirSync(dirname(target.file), { recursive: true })
-      writeFileSync(target.file, `${JSON.stringify(content, null, 2)}\n`)
-      touched.add(target.file)
+      if (!files.has(file)) {
+        readDictionary(file)
+        files.set(file, [])
+      }
+      files.get(file)!.push([rest, value])
     }
   }
 
-  return [...touched]
+  // Словарь читается ещё раз прямо перед записью: на диске без учёта регистра
+  // блоки `Common` и `common` — один файл, и второй затёр бы первый.
+  return [...files].filter(([file, entries]) => {
+    const { content, indent } = readDictionary(file)
+    const changed = entries.filter(([path, value]) => setDeep(content, path, value, overwrite)).length > 0
+    if (!changed) return false
+
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${JSON.stringify(content, null, indent)}\n`)
+    return true
+  }).map(([file]) => file)
 }
 
 /**
@@ -170,10 +188,22 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
  */
 export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
   const root = resolve(options.locales)
+  /** Что плагин записал сам: путь в нотации Vite → содержимое. */
+  const own = new Map<string, string>()
 
   return {
     name: 'fint-i18n-devtools',
     apply: 'serve',
+
+    // Правка из панели уже применена в памяти страницы. Перезагрузка по ней
+    // сбросила бы и саму панель, и состояние приложения.
+    async handleHotUpdate({ file, read }) {
+      if (!own.has(file)) return undefined
+      if (own.get(file) === await read()) return []
+
+      own.delete(file)
+      return undefined
+    },
 
     configureServer(server) {
       server.middlewares.use(ENDPOINT, (req, res) => {
@@ -214,6 +244,7 @@ export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
           try {
             const { patch, overwrite } = JSON.parse(body || '{}')
             const written = writePatch(root, patch ?? {}, overwrite === true)
+            for (const file of written) own.set(file.split(sep).join('/'), readFileSync(file, 'utf8'))
 
             res.end(JSON.stringify({ ok: true, written }))
           }

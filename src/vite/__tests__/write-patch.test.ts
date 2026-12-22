@@ -1,6 +1,6 @@
 import { createServer, request, type RequestListener } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -362,5 +362,117 @@ describe('эндпоинт по настоящему HTTP', () => {
 
     expect(await post(root, 'application/json', [body], { origin })).toBe(status)
     expect(read(root, 'en/common.json')).toEqual(status === 200 ? { bye: 'Пока' } : {})
+  })
+})
+
+describe('writePatch: словари не из латиницы и не с двумя пробелами', () => {
+  const raw = (root: string, path: string) => readFileSync(join(root, path), 'utf8')
+
+  it('ключ внутри файла блока может быть любым', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    writePatch(root, { en: { common: { 'not found': 'NF', 'привет': 'П', 'a/b': '..' } } }, true)
+
+    expect(read(root, 'en/common.json')).toEqual({ 'a': 'x', 'not found': 'NF', 'привет': 'П', 'a/b': '..' })
+  })
+
+  it('небезопасный сегмент не участвует в поиске файла', () => {
+    const root = fixture({ 'en/common.json': {}, 'secret.json': { a: 'x' } })
+
+    writePatch(root, { en: { common: { '../../secret': { a: 'hacked' } } } }, true)
+
+    expect(read(root, 'secret.json')).toEqual({ a: 'x' })
+    expect(read(root, 'en/common.json')).toEqual({ '../../secret': { a: 'hacked' } })
+  })
+
+  it('промах без блока — `t(\'Save changes\')` — не срывает остальную заготовку', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    writePatch(root, { en: { 'Save changes': '', 'common': { b: '' } } }, false)
+
+    expect(read(root, 'en/common.json')).toEqual({ a: 'x', b: '' })
+  })
+
+  it('промах, чей первый сегмент не годится в имя файла, — тоже', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    writePatch(root, { en: { 'Settings page': { title: '' }, 'common': { b: '' } } }, false)
+
+    expect(read(root, 'en/common.json')).toEqual({ a: 'x', b: '' })
+  })
+
+  // На диске без учёта регистра (macOS, Windows) это один и тот же файл.
+  it('блоки, которые отличаются регистром, не затирают друг друга', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    writePatch(root, { en: { Common: { b: 'y' }, common: { c: 'z' }, New: { d: '1' }, new: { e: '2' } } }, true)
+
+    const everything = Object.assign({}, ...readdirSync(join(root, 'en')).map(file => read(root, `en/${file}`)))
+    expect(everything).toEqual({ a: 'x', b: 'y', c: 'z', d: '1', e: '2' })
+  })
+
+  it('отказ не оставляет на диске половину патча', () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+
+    expect(() => writePatch(root, { en: { 'common': { b: 'y' }, '../x': { c: 'z' } } }, true)).toThrow('unsafe key path')
+    expect(read(root, 'en/common.json')).toEqual({ a: 'x' })
+  })
+
+  it.each([['табы', '\t'], ['четыре пробела', '    ']])('отступ файла сохраняется — %s', (_, indent) => {
+    const root = fixture({})
+    mkdirSync(join(root, 'en'))
+    writeFileSync(join(root, 'en/common.json'), `{\n${indent}"a": "x"\n}\n`)
+
+    writePatch(root, { en: { common: { b: 'y' } } }, true)
+
+    expect(raw(root, 'en/common.json')).toBe(`{\n${indent}"a": "x",\n${indent}"b": "y"\n}\n`)
+  })
+})
+
+describe('горячая замена', () => {
+  function plugin(root: string) {
+    const instance = fintI18nDevtools({ locales: root }) as any
+    let handler!: RequestListener
+    instance.configureServer({ middlewares: { use: (_path: string, fn: RequestListener) => { handler = fn } } })
+
+    const update = (path: string) => instance.handleHotUpdate({
+      file: join(root, path),
+      read: async () => readFileSync(join(root, path), 'utf8'),
+    })
+
+    return { handler, update }
+  }
+
+  async function post(handler: RequestListener, body: unknown) {
+    const server = createServer(handler)
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+    const { port } = server.address() as AddressInfo
+
+    await fetch(`http://127.0.0.1:${port}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(response => response.text())
+    server.close()
+  }
+
+  it('собственная запись не перезагружает страницу, чужая правка — перезагружает', async () => {
+    const root = fixture({ 'en/common.json': { a: 'x' } })
+    const { handler, update } = plugin(root)
+
+    expect(await update('en/common.json')).toBeUndefined()
+
+    await post(handler, { patch: { en: { common: { a: 'y' } } }, overwrite: true })
+    // Наблюдатель может сообщить об одной записи дважды.
+    expect(await update('en/common.json')).toEqual([])
+    expect(await update('en/common.json')).toEqual([])
+
+    const own = readFileSync(join(root, 'en/common.json'), 'utf8')
+    writeFileSync(join(root, 'en/common.json'), '{ "a": "z" }')
+    expect(await update('en/common.json')).toBeUndefined()
+
+    // Возврат к тому, что когда-то записал плагин, — тоже чужая правка.
+    writeFileSync(join(root, 'en/common.json'), own)
+    expect(await update('en/common.json')).toBeUndefined()
   })
 })
