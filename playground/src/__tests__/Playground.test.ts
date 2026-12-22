@@ -139,6 +139,31 @@ describe('Playground', () => {
     expect(wrapper.get('[data-test="loaded-page-blocks"]').text()).toBe('page, page.articles')
   })
 
+  // Блок, загруженный мимо `useI18nScope`, никто не регистрирует — и смена
+  // языка его не догружает: на экране остаётся запасной язык или сырой ключ.
+  it.each([
+    ['en', 'es', ['Articles', 'All terms here.', 'Ship translations', 'Loaded via addLoaders()'], ['Artículos', 'Todos los términos', 'Entrega las traducciones', '¡Cargado con addLoaders()']],
+    ['es', 'ru', ['Artículos', 'Todos los términos', 'Entrega las traducciones', '¡Cargado con addLoaders()'], ['Статьи', 'Все условия здесь.', 'Грузи переводы лениво', 'Загружено через addLoaders()']],
+  ])('blocks loaded by a button follow the language: %s → %s', async (from, to, before, after) => {
+    const { wrapper } = await mountPlayground(from)
+
+    for (const button of ['load-articles', 'load-terms', 'load-lab', 'add-announce', 'inject-runtime', 'memory-register', 'memory-load']) {
+      await wrapper.get(`[data-test="${button}"]`).trigger('click')
+      await settleUi()
+    }
+    before.forEach(text => expect(wrapper.text()).toContain(text))
+    await wrapper.get('[data-test="memory-unload"]').trigger('click')
+
+    await wrapper.get(`[data-test="locale-${to}"]`).trigger('click')
+    await settleUi()
+
+    after.forEach(text => expect(wrapper.text()).toContain(text))
+    expect(wrapper.get('[data-test="loaded-page-blocks"]').text()).toBe('page, page.articles')
+    expect(wrapper.findAll('p').map(p => p.text())).not.toContain('runtime.hello')
+    // `metrics` зарегистрирован, поэтому переход его догрузил — статус об этом знает.
+    expect(wrapper.find('[data-test="memory-preview"]').exists()).toBe(true)
+  })
+
   it('shows the package version instead of a hand-written one', async () => {
     const { wrapper } = await mountPlayground()
 

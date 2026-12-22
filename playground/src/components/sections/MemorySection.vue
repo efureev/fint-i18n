@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useFintI18n } from '@feugene/fint-i18n/vue'
 import PlaygroundSection from '../PlaygroundSection.vue'
 
@@ -14,6 +14,9 @@ const isLoaded = ref(i18n.isBlockLoaded('metrics', locale.value))
 const refreshStatus = () => {
   isLoaded.value = i18n.isBlockLoaded('metrics', locale.value)
 }
+
+// `isBlockLoaded()` is not reactive, and a locale switch loads registered blocks.
+watch(locale, refreshStatus)
 
 // registerUsage bumps the reference counter; loadUsedBlocks then loads every
 // registered-and-used block that isn't loaded yet for the given locale.
@@ -53,6 +56,7 @@ const unload = () => {
 
     <div class="mt-5 grid gap-3 md:grid-cols-3">
       <button
+        data-test="memory-register"
         class="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-sm font-medium text-indigo-800 hover:bg-indigo-100/80 transition disabled:opacity-50"
         type="button"
         :disabled="isRegistered"
@@ -61,6 +65,7 @@ const unload = () => {
         {{ t('ui.sections.memory.register') }}
       </button>
       <button
+        data-test="memory-load"
         class="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-sm font-medium text-sky-800 hover:bg-sky-100/80 transition"
         type="button"
         @click="loadUsed"
@@ -68,6 +73,7 @@ const unload = () => {
         {{ t('ui.sections.memory.loadUsed') }}
       </button>
       <button
+        data-test="memory-unload"
         class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-medium text-rose-800 hover:bg-rose-100/80 transition"
         type="button"
         @click="unload"
@@ -85,7 +91,7 @@ const unload = () => {
         {{ isLoaded ? t('ui.sections.memory.statusLoaded') : t('ui.sections.memory.statusNotLoaded') }}
       </span>
 
-      <div v-if="isLoaded" class="rounded-xl border border-slate-200 bg-white p-3">
+      <div v-if="isLoaded" data-test="memory-preview" class="rounded-xl border border-slate-200 bg-white p-3">
         <p class="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-2">
           {{ t('ui.sections.memory.previewLabel') }}
         </p>

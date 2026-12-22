@@ -7,12 +7,7 @@ const { t } = useFintI18n()
 
 const showAuth = ref(false)
 
-const AuthPanel = defineAsyncComponent({
-  loader: () => import('../AuthPanel.vue'),
-  onError(error) {
-    throw error
-  },
-})
+const AuthPanel = defineAsyncComponent(() => import('../AuthPanel.vue'))
 
 const showAuthPanel = () => {
   showAuth.value = true

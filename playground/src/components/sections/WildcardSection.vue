@@ -12,7 +12,7 @@ const { t, locale } = i18n
 const loadedWidgets = ref<string[]>([])
 
 const loadWidgets = async () => {
-  i18n.registerUsage('widgets.*')
+  if (loadedWidgets.value.length === 0) i18n.registerUsage('widgets.*')
   await i18n.loadBlock('widgets.*')
 
   loadedWidgets.value = (i18n.getLoadedBlocks()[locale.value] ?? [])

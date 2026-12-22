@@ -10,8 +10,10 @@ const labLoaded = ref(false)
 
 // The `lab` block is registered in the loaders but not loaded yet, so
 // `v-t.preserve="'lab.motto'"` keeps its placeholder text until we load it —
-// then the directive updates reactively (it is not `.once`).
+// then the directive updates reactively (it is not `.once`). Registering the
+// usage makes `setLocale()` load the block for the next language too.
 const loadLab = async () => {
+  i18n.registerUsage('lab')
   await i18n.loadBlock('lab')
   labLoaded.value = true
 }

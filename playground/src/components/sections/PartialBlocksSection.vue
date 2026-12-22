@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useFintI18n } from '@feugene/fint-i18n/vue'
 import PlaygroundSection from '../PlaygroundSection.vue'
 
@@ -16,9 +16,17 @@ const refreshLoaded = () => {
     .sort()
 }
 
+// `getLoadedBlocks()` не реактивен. К смене локали зарегистрированные блоки уже
+// догружены, поэтому перечитать список достаточно здесь.
+watch(locale, refreshLoaded)
+
 // У `page.articles` есть собственный лоадер — грузится он сам и помечается
 // загруженным под своим именем.
+//
+// `registerUsage()` нужен потому, что блок грузится мимо `useI18nScope`: без
+// регистрации `setLocale()` о нём не знает и на новом языке его не догрузит.
 const loadArticles = async () => {
+  if (!isArticlesLoaded.value) i18n.registerUsage('page.articles')
   await i18n.loadBlock('page.articles')
   isArticlesLoaded.value = true
   refreshLoaded()
@@ -27,6 +35,7 @@ const loadArticles = async () => {
 // У `page.terms` собственного лоадера нет. Реестр поднимается вверх до `page`,
 // грузит его — и помечает загруженным именно `page`, а не запрошенное имя.
 const loadTerms = async () => {
+  if (!isTermsLoaded.value) i18n.registerUsage('page.terms')
   await i18n.loadBlock('page.terms')
   isTermsLoaded.value = true
   refreshLoaded()
