@@ -62,7 +62,7 @@ export function resolveStorage(storage?: Storage | false): Storage | null {
   }
 }
 
-const isFinitePositive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 /**
  * Читает сохранённое положение. Битая или неполноценная запись не применяется и
@@ -83,14 +83,14 @@ export function readLayout(storage: Storage | null): Layout | null {
     if (parsed.anchor !== undefined) {
       const { edgeX, edgeY, dx, dy } = parsed.anchor
       if (!EDGES_X.includes(edgeX) || !EDGES_Y.includes(edgeY)) throw new Error('bad edge')
-      if (!isFinitePositive(dx) || !isFinitePositive(dy)) throw new Error('bad offset')
+      if (!isFiniteNumber(dx) || !isFiniteNumber(dy)) throw new Error('bad offset')
 
       layout.anchor = { edgeX, edgeY, dx, dy }
     }
 
     if (parsed.size !== undefined) {
       const { w, h } = parsed.size
-      if (!isFinitePositive(w) || !isFinitePositive(h)) throw new Error('bad size')
+      if (!isFiniteNumber(w) || !isFiniteNumber(h)) throw new Error('bad size')
 
       layout.size = { w, h }
     }

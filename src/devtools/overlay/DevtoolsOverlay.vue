@@ -468,23 +468,18 @@ const counts = computed(() => ({
 
 const failing = computed(() => snapshot.value?.blocks.filter(block => block.status === 'failed').length ?? 0)
 
-const visibleDictionary = computed(() => {
-  const needle = filter.value.trim().toLowerCase()
-  const rows = needle
-    ? dictionary.value.filter(entry => entry.key.toLowerCase().includes(needle))
-    : dictionary.value
-
-  return rows.slice(0, DICTIONARY_LIMIT)
-})
-
-/** Полное число строк — чтобы обрезка была видна, а не угадывалась. */
-const dictionaryTotal = computed(() => {
+const matchingDictionary = computed(() => {
   const needle = filter.value.trim().toLowerCase()
 
   return needle
-    ? dictionary.value.filter(entry => entry.key.toLowerCase().includes(needle)).length
-    : dictionary.value.length
+    ? dictionary.value.filter(entry => entry.key.toLowerCase().includes(needle))
+    : dictionary.value
 })
+
+const visibleDictionary = computed(() => matchingDictionary.value.slice(0, DICTIONARY_LIMIT))
+
+/** Полное число строк — чтобы обрезка была видна, а не угадывалась. */
+const dictionaryTotal = computed(() => matchingDictionary.value.length)
 
 const visibleEvents = computed(() => {
   const needle = filter.value.trim().toLowerCase()

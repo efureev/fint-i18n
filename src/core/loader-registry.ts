@@ -22,15 +22,14 @@ export function isBlockPattern(name: string): boolean {
 }
 
 export class LocaleLoaderRegistry {
-  private readonly loaders: NormalizedLocaleLoaderCollection
+  private readonly loaders: NormalizedLocaleLoaderCollection = Object.create(null)
   // Объединение всех имён блоков по всем локалям. Используется для O(N) развёртки
   // wildcard-паттернов без повторной итерации по каждой локали.
   // Пересчитывается при регистрации новых лоадеров через add().
-  private knownBlockNames: string[]
+  private knownBlockNames: string[] = []
 
   constructor(source?: LocaleLoaderSource) {
-    this.loaders = this.normalize(source)
-    this.knownBlockNames = this.collectKnownBlockNames(this.loaders)
+    if (source) this.add(source)
   }
 
   /**
@@ -108,43 +107,14 @@ export class LocaleLoaderRegistry {
     const localeLoaders = this.loaders[locale]
     if (!localeLoaders) return null
 
-    if (localeLoaders[blockName]) {
-      return {
-        resolvedBlockName: blockName,
-        loaders: localeLoaders[blockName],
-      }
+    // От самого блока к родителям: `pages.articles.list` → `pages.articles` → `pages`.
+    for (let name = blockName; ;) {
+      if (localeLoaders[name]) return { resolvedBlockName: name, loaders: localeLoaders[name] }
+
+      const dot = name.lastIndexOf('.')
+      if (dot === -1) return null
+      name = name.slice(0, dot)
     }
-
-    if (!blockName.includes('.')) {
-      return null
-    }
-
-    const path = blockName.split('.')
-    for (let i = path.length - 1; i >= 1; i--) {
-      const parentBlockName = path.slice(0, i).join('.')
-      const parentLoaders = localeLoaders[parentBlockName]
-
-      if (parentLoaders) {
-        return {
-          resolvedBlockName: parentBlockName,
-          loaders: parentLoaders,
-        }
-      }
-    }
-
-    return null
-  }
-
-  private normalize(source?: LocaleLoaderSource): NormalizedLocaleLoaderCollection {
-    const normalized = Object.create(null) as NormalizedLocaleLoaderCollection
-    if (!source) return normalized
-
-    const collections = Array.isArray(source) ? source : [source]
-    for (const collection of collections) {
-      this.mergeCollection(normalized, collection)
-    }
-
-    return normalized
   }
 
   private mergeCollection(

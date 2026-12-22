@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import process from 'node:process'
 import { build } from 'vite'
 
 /**
@@ -93,5 +92,3 @@ console.log('Consumer cost (gzip -9, `vue` external)\n')
 for (const { label, bytes } of results) {
   console.log(`  ${`${(bytes / 1024).toFixed(1)} KB`.padStart(8)}  ${label}`)
 }
-
-if (results.length !== SCENARIOS.length) process.exit(1)
