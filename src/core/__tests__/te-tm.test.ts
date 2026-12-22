@@ -74,14 +74,25 @@ describe('te', () => {
   it('agrees with t() on every key of the dictionary', () => {
     const i18n = instance()
 
-    for (const key of ['common.welcome', 'common.selfNamed', 'common.zero', 'common.onlyRu', 'common.nope']) {
-      const resolved = i18n.t(key) !== key || i18n.te(key)
-      expect(resolved).toBe(i18n.te(key) || i18n.t(key) !== key)
-    }
+    const missed = new Set<string>()
+    i18n.hooks.on('onMissingKey', ({ key }) => { missed.add(key) })
 
-    // Ключ отсутствует — оба согласны.
-    expect(i18n.te('common.nope')).toBe(false)
-    expect(i18n.t('common.nope')).toBe('common.nope')
+    const keys = [
+      'common.welcome',
+      'common.selfNamed',
+      'common.zero',
+      'common.flag',
+      'common.fn',
+      'common.items',
+      'common.menu',
+      'common.menu.home',
+      'common.onlyRu',
+      'common.nope',
+    ]
+    keys.forEach(key => i18n.t(key))
+
+    expect(keys.filter(key => !i18n.te(key))).toEqual([...missed])
+    expect([...missed]).toEqual(['common.menu', 'common.nope'])
   })
 
   it('sees a block that was loaded lazily', async () => {

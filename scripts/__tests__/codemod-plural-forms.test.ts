@@ -94,7 +94,7 @@ describe('analyseString: refuses to guess', () => {
     expect(result.suggestion).toBe('Ctrl | Shift')
   })
 
-  it('flags partially laballed messages', () => {
+  it('flags partially labelled messages', () => {
     const result = analyseString('one:{n} file | {n} files', 'en')
 
     expect(result.action).toBe('review')

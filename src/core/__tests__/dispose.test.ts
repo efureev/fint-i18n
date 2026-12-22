@@ -35,19 +35,18 @@ describe('dispose', () => {
   })
 
   it('uninstalls plugins before clearing subscriptions', () => {
-    const order: string[] = []
+    const subscribed: boolean[] = []
     const plugin: FintI18nPlugin = {
       name: 'probe',
-      install: (instance) => {
-        instance.hooks.on('onLocaleChange', () => { order.push('hook') })
-      },
-      uninstall: () => order.push('uninstall'),
+      install: (instance) => { instance.hooks.on('onLocaleChange', () => {}) },
+      uninstall: (instance) => { subscribed.push(instance.hooks.has('onLocaleChange')) },
     }
 
     const i18n = createFintI18n({ locale: 'en', plugins: [plugin] })
     i18n.dispose()
 
-    expect(order).toEqual(['uninstall'])
+    expect(subscribed).toEqual([true])
+    expect(i18n.hooks.has('onLocaleChange')).toBe(false)
   })
 
   it('resets usage counters and the wildcard expansion cache', async () => {
@@ -64,6 +63,8 @@ describe('dispose', () => {
     i18n.dispose()
 
     expect(i18n.t('w.a.k')).toBe('w.a.k')
+    const { blockUsageCounters, patternUsages, patternExpansionCache } = i18n as any
+    expect([blockUsageCounters.size, patternUsages.size, patternExpansionCache.size]).toEqual([0, 0, 0])
   })
 
   it('discards a load that was in flight when dispose was called', async () => {

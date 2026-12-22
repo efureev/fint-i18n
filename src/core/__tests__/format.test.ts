@@ -57,16 +57,16 @@ describe('formatter cache', () => {
   })
 
   it('stays bounded instead of growing without bound', () => {
-    const seen = new Set<Intl.NumberFormat>()
+    const optionSets = Array.from({ length: 200 }, (_, i) => ({
+      maximumFractionDigits: 20,
+      minimumFractionDigits: i % 20,
+      minimumIntegerDigits: Math.floor(i / 20) + 1,
+    }))
+    const first = optionSets.map(options => getNumberFormat('en', options))
 
-    for (let i = 0; i < 300; i++) {
-      seen.add(getNumberFormat('en', { maximumFractionDigits: i % 100 }))
-    }
-
-    // Инстансы продолжают создаваться, но кэш не растёт бесконечно:
-    // после каждой вставки сверх потолка одна запись вытесняется.
-    expect(seen.size).toBeGreaterThan(0)
-    expect(getNumberFormat('en', { maximumFractionDigits: 0 })).toBeInstanceOf(Intl.NumberFormat)
+    // Уцелеть мог только тот форматтер, который ещё лежит в кэше, а мест в нём 64.
+    const survived = optionSets.filter((options, i) => getNumberFormat('en', options) === first[i])
+    expect(survived.length).toBeLessThanOrEqual(64)
   })
 
   it('does not degenerate to zero hits on a cyclic working set', () => {
