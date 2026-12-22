@@ -133,3 +133,71 @@ describe('FintI18n Locale Switching', () => {
     expect(onLocaleChange.mock.calls).toEqual([[{ locale: 'ru', previous: 'en' }]])
   })
 })
+
+describe('setLocale и блоки, которые не загрузились или появились последними', () => {
+  it('повторные запросы той же локали не повторяют отказ загрузки', async () => {
+    const loader = vi.fn(async () => { throw new Error('offline') })
+    const i18n = new FintI18n({ locale: 'en', loaders: { ru: { a: loader } } })
+    const onError = vi.fn()
+    i18n.hooks.on('onError', onError)
+    i18n.registerUsage('a')
+
+    await Promise.all([i18n.setLocale('ru'), i18n.setLocale('ru'), i18n.setLocale('ru')])
+
+    expect(i18n.locale.value).toBe('ru')
+    expect(loader).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledTimes(1)
+  })
+
+  it('ожидающий чужую загрузку дожидается и блока, который зарегистрировали тем временем', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const i18n = new FintI18n({
+      locale: 'en',
+      loaders: { ru: { a: async () => { await gate; throw new Error('offline') }, b: async () => ({ x: 'ru b' }) } },
+    })
+    i18n.hooks.on('onError', () => {})
+    i18n.registerUsage('a')
+
+    const first = i18n.loadUsedBlocks('ru')
+    const second = i18n.loadUsedBlocks('ru')
+    i18n.registerUsage('b')
+    release()
+    await second
+
+    expect(i18n.isBlockLoaded('b', 'ru')).toBe(true)
+    await first
+  })
+
+  // Компонент может смонтироваться в любой момент перехода, в том числе между
+  // концом загрузки и сменой локали.
+  it('блок, зарегистрированный под конец загрузки, не остаётся на прежнем языке', async () => {
+    const lost: number[] = []
+
+    for (let ticks = 0; ticks < 40; ticks++) {
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      const i18n = new FintI18n({
+        locale: 'en',
+        loaders: {
+          en: { a: async () => ({ x: 'en a' }), b: async () => ({ x: 'en b' }) },
+          ru: { a: async () => { await gate; return { x: 'ru a' } }, b: async () => ({ x: 'ru b' }) },
+        },
+      })
+      i18n.registerUsage('a')
+      await i18n.loadBlock('a')
+
+      const switched = i18n.setLocale('ru')
+      await new Promise(resolve => setTimeout(resolve))
+      release()
+      for (let i = 0; i < ticks; i++) await Promise.resolve()
+      i18n.registerUsage('b')
+      const loaded = i18n.loadBlock('b')
+      await Promise.all([switched, loaded])
+
+      if (i18n.t('b.x') !== 'ru b') lost.push(ticks)
+    }
+
+    expect(lost).toEqual([])
+  })
+})

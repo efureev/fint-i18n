@@ -81,6 +81,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   another tab.
 - **`BridgePlugin` did not accept the result of `createI18n()` written inline**,
   the way the documentation shows it: the types did not match.
+- **Clicking a language several times repeated a failed load** once per click, one
+  after another, with an `onError` for each.
+- **A block registered at the very end of a locale switch stayed in the previous
+  language**: there was a gap between the end of loading and the switch.
 - **`BridgePlugin` showed the English fallback although `vue-i18n` had the key in
   the current language.** A fallback found by `fint-i18n` now gives way to it.
 - **Types did not resolve under `moduleResolution: NodeNext`.** The declarations

@@ -116,7 +116,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
    * развёртку, и снятие по новой списало бы чужие использования.
    */
   private patternUsages: Map<string, string[][]> = new Map()
-  private pendingUsedBlockLoads: Map<Locale, Promise<void>> = new Map()
+  private pendingUsedBlockLoads: Map<Locale, Promise<string>> = new Map()
   // Монотонный счётчик переключений локали: при конкурентных setLocale()
   // применяется только последний запрошенный переход.
   private localeEpoch = 0
@@ -681,7 +681,14 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     this.missingKeyReported.clear()
   }
 
-  public loadUsedBlocks = async (locale: Locale): Promise<void> => {
+  public loadUsedBlocks = (locale: Locale): Promise<void> => this.settleUsedBlocks(locale)
+
+  /**
+   * `onSettled` зовётся в том же такте, в котором набор признан загруженным:
+   * между концом загрузки и продолжением после `await` успел бы
+   * зарегистрироваться ещё один блок, и догрузить его было бы некому.
+   */
+  private settleUsedBlocks = async (locale: Locale, onSettled?: () => void): Promise<void> => {
     // Цикл до сходимости: блоки, зарегистрированные во время текущей
     // загрузки, догружаются следующей итерацией, а не теряются.
     let previousSnapshot = ''
@@ -689,7 +696,8 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     for (;;) {
       const pendingLoad = this.pendingUsedBlockLoads.get(locale)
       if (pendingLoad) {
-        await pendingLoad
+        // Этот набор уже пробовали: повторять его отказ ожидающему незачем.
+        previousSnapshot = await pendingLoad
         continue
       }
 
@@ -699,12 +707,11 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
           blocks.push(blockName)
         }
       }
-      if (blocks.length === 0) return
 
       // Защита от вечного цикла: если после загрузки набор не изменился
       // (например, блок стабильно падает и не помечается загруженным) — выходим.
       const snapshot = blocks.join(',')
-      if (snapshot === previousSnapshot) return
+      if (!snapshot || snapshot === previousSnapshot) return onSettled?.()
       previousSnapshot = snapshot
 
       // Ошибка одного блока не должна отменять загрузку остальных. Репортить
@@ -712,6 +719,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       // приходил бы подписчику `onError` дублем.
       const loadPromise = (async () => {
         await Promise.allSettled(blocks.map(blockName => this.loadBlock(blockName, locale)))
+        return snapshot
       })()
 
       this.pendingUsedBlockLoads.set(locale, loadPromise)
@@ -749,19 +757,22 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       return
     }
 
-    // Догружаем блоки ДО переключения, чтобы не показывать сырые ключи.
-    // Если догружать нечего — локаль применяется синхронно (до первого await).
-    if (this.hasUnloadedUsedBlocks(newLocale)) {
-      this.localeSwitchPending = true
-      await this.loadUsedBlocks(newLocale)
+    const apply = () => {
       // Пока грузились блоки, запросили другой переход — этот устарел.
       if (epoch !== this.localeEpoch) return
+
+      this.localeSwitchPending = false
+      this.localeRef.value = newLocale
+      this.missingKeyReported.clear()
+      this.hooks.emitSync('onLocaleChange', { locale: newLocale, previous })
     }
 
-    this.localeSwitchPending = false
-    this.localeRef.value = newLocale
-    this.missingKeyReported.clear()
-    this.hooks.emitSync('onLocaleChange', { locale: newLocale, previous })
+    // Догружаем блоки ДО переключения, чтобы не показывать сырые ключи.
+    // Если догружать нечего — локаль применяется синхронно (до первого await).
+    if (!this.hasUnloadedUsedBlocks(newLocale)) return apply()
+
+    this.localeSwitchPending = true
+    await this.settleUsedBlocks(newLocale, apply)
   }
 
   /**
