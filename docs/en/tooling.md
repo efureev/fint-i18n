@@ -155,8 +155,8 @@ an object of forms. This tool performs the migration.
 
 Without `--write` it is a dry run: it prints what it would do and touches nothing.
 
-The locale is taken from the file name (`ru.json`) or its parent folder
-(`locales/ru/common.json`), and from nowhere else — the path is not scanned as a
+The locale is taken from the parent folder (`locales/ru/common.json`) or from the
+file name (`ru.json`), in that order, and from nowhere else — the path is not scanned as a
 whole, because `Intl` accepts almost any two or three letters as a structurally
 valid tag, which would quietly turn a `lib` or `tmp` segment into a locale. Use
 `--locale=` when the layout does not carry it.

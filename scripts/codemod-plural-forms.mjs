@@ -219,11 +219,12 @@ function detectIndent(source) {
 }
 
 /**
- * Локаль берётся из имени файла (`ru.json`) или из папки, в которой он лежит
- * (`locales/ru/common.json`) — и больше ниоткуда: сканировать путь целиком
+ * Локаль берётся из папки, в которой лежит файл (`locales/ru/common.json`), или
+ * из его имени (`ru.json`) — и больше ниоткуда: сканировать путь целиком
  * нельзя, `Intl` считает структурно валидным тегом почти любые 2–3 буквы.
  * Вдобавок кандидат обязан иметь данные CLDR, иначе `lib` или `tmp` тихо
- * становились бы локалью.
+ * становились бы локалью. Папка идёт первой: имена блоков `sms`, `cat` и `to` —
+ * тоже теги с данными.
  */
 export function inferLocale(filePath, override) {
   if (override) return override
@@ -232,7 +233,7 @@ export function inferLocale(filePath, override) {
   const stem = segments[segments.length - 1].replace(/\.json$/i, '')
   const parent = segments[segments.length - 2]
 
-  for (const candidate of [stem, parent]) {
+  for (const candidate of [parent, stem]) {
     if (!candidate || !LOCALE_TAG.test(candidate)) continue
     try {
       const [canonical] = Intl.getCanonicalLocales(candidate.replace('_', '-'))

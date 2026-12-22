@@ -113,6 +113,11 @@ describe('inferLocale', () => {
     expect(inferLocale('/app/src/i18n/en.json')).toBe('en')
   })
 
+  it('does not mistake a block name for a locale', () => {
+    // `sms`, `cat`, `to` и `id` — настоящие теги с данными CLDR.
+    for (const block of ['sms', 'cat', 'to', 'id']) expect(inferLocale(`/app/locales/ru/${block}.json`)).toBe('ru')
+  })
+
   it('does not mistake an ordinary directory for a locale', () => {
     // `Intl` канонизирует `tmp` в `tyj`, а `lib` считает валидным тегом:
     // без проверки на данные CLDR такая директория стала бы локалью.
