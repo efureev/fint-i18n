@@ -28,6 +28,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
+- **Vue 3.5.0 and newer satisfies the peer range.** It asked for `^3.5.32`, although
+  the README has always promised 3.5+, and npm refused to install the package next
+  to an earlier 3.5.x.
 - **`getAvailableLocales()` no longer lists a region next to the locale that serves
   it.** With loaders for `en` and `ru`, loading a block in `ru-RU` put a second
   Russian into the language switcher. A region with loaders of its own, or whose

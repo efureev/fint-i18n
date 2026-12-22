@@ -71,7 +71,7 @@
   },
   "sideEffects": false,
   "peerDependencies": {
-    "vue": "^3.5.32",
+    "vue": "^3.5.0",
     "@vue/devtools-api": "^7.0.0 || ^8.0.0"
   },
   "peerDependenciesMeta": {
