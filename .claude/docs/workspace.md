@@ -18,7 +18,7 @@ node .claude/skills/verify/smoke.mjs <каталог>   # обе витрины 
                          # путь пользователя, снимки, код выхода
 
 # качество
-yarn check:messages      # гейт CI: словари playground — паритет локалей,
+yarn check:messages      # гейт CI: словари обеих витрин — паритет локалей,
                          # полнота форм CLDR, сверка ключей с кодом.
                          # Тот же скрипт на чужом проекте:
                          # node scripts/check-messages.mjs <локали> --source <код>

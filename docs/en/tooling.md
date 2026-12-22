@@ -26,7 +26,7 @@ npx fint-i18n-codemod-plurals src/i18n/locales
 Inside this repository they are also plain scripts:
 
 ```bash
-yarn check:messages                              # the playground dictionaries
+yarn check:messages                              # the dictionaries of both playgrounds
 node scripts/check-messages.mjs <locales dir>    # anything else
 ```
 

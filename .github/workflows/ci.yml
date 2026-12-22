@@ -40,7 +40,7 @@ jobs:
       - name: Type check
         run: yarn type-check
 
-      - name: Check messages (playground dictionaries)
+      - name: Check messages (dictionaries of both playgrounds)
         run: yarn check:messages
 
       - name: Test

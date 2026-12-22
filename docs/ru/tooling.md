@@ -26,7 +26,7 @@ npx fint-i18n-codemod-plurals src/i18n/locales
 Внутри этого репозитория они же — обычные скрипты:
 
 ```bash
-yarn check:messages                              # словари playground
+yarn check:messages                              # словари обеих витрин
 node scripts/check-messages.mjs <каталог локалей> # всё остальное
 ```
 

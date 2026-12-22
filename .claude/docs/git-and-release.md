@@ -48,7 +48,7 @@ Job **`build-and-test`**, матрица Node **22 и 24** (совпадает �
 1. `yarn install --frozen-lockfile` — рассинхрон `yarn.lock` валит сборку сразу;
 2. `yarn lint`;
 3. `yarn type-check`;
-4. `yarn check:messages` (**блокирующий**) — словари playground: паритет
+4. `yarn check:messages` (**блокирующий**) — словари обеих витрин: паритет
    локалей, полнота форм CLDR, сверка ключей с кодом;
 5. `yarn test:coverage:package` → junit + lcov в Codecov (флаг `package`);
 6. `yarn test:coverage:playground` → Codecov (флаг `playground`);
