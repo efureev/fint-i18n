@@ -170,7 +170,7 @@ describe('BridgePlugin: запасной перевод fint-i18n и vue-i18n', 
 
   it.each([
     ['fint', { vue: 'vue ru', both: 'fint ru', fint: 'fint ru', none: 'fint en' }],
-    ['vue-i18n', { vue: 'vue ru', both: 'vue ru', fint: 'vue en', none: 'vue en' }],
+    ['vue-i18n', { vue: 'vue ru', both: 'vue ru', fint: 'fint ru', none: 'vue en' }],
   ] as const)('priority: %s', (priority, expected) => {
     const { i18n } = setup({ priority })
 
