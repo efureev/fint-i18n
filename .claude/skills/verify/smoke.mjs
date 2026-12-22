@@ -162,6 +162,14 @@ async function playground(debugPort, port) {
     await page.shot('playground-ru')
   })
 
+  await step('сохранённая ru-RU: регион остаётся, лишней кнопки языка нет, подсвечен RU', async () => {
+    await page.eval(`$i18n.setLocale('ru-RU')`)
+    await page.goto(url)
+    await until('ru-RU после перезагрузки', () => page.eval(`$i18n.locale.value === 'ru-RU' && /[а-я]{4}/i.test(document.querySelector('#app').innerText)`))
+    equal(await page.eval(`[...document.querySelectorAll('[data-test^="locale-"]')].map(b => b.innerText.trim() + (b.ariaPressed === 'true' ? '*' : ''))`), ['EN', 'RU*', 'ES'])
+    await page.shot('playground-ru-RU')
+  })
+
   await step('сырых ключей на экране нет ни в одной локали', async () => {
     for (const locale of await page.eval(`$i18n.getAvailableLocales()`)) {
       await page.eval(`$i18n.setLocale('${locale}')`)
