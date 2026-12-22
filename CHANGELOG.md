@@ -12,7 +12,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **A `__proto__` key in a dictionary no longer reaches `Object.prototype`.** A
   dictionary parsed from JSON could carry `{"__proto__": {…}}`, and merging it
   polluted the prototype of every object on the page — or in the whole server
-  process. The dev-server plugin had the same hole in its write endpoint.
+  process. The dev-server plugin had the same hole in its write endpoint. A key or
+  a block name with `__proto__` in the path no longer reaches it either:
+  `unloadBlock()` could delete a method of `Object.prototype`.
 - **The dev-server endpoint rejects requests from other sites.** Any page open in
   the browser could send a plain cross-origin `POST` to `localhost` and write
   into the dictionaries. Only `application/json` is accepted now, and a request

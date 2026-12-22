@@ -1,7 +1,7 @@
 import type { MessageSchema, MessageValue } from './types'
 
 /** Не `Object.hasOwn`: его нет в Safari до 15.4, а сборщики его не полифилят. */
-function hasOwn(target: object, key: string): boolean {
+export function hasOwn(target: object, key: string): boolean {
   // eslint-disable-next-line e18e/prefer-object-has-own
   return Object.prototype.hasOwnProperty.call(target, key)
 }
@@ -54,9 +54,10 @@ export function getMessageValue(messages: Record<string, any>, key: string): unk
 
     const next = (current as Record<string, unknown>)[segment]
 
-    // Унаследованные `constructor` и `toString` — не сообщения-функции.
-    if (typeof next === 'function' && !hasOwn(current, segment)) return undefined
-    if (next === undefined || separatorIndex === -1) return next
+    // Унаследованные `constructor` и `__proto__` — не сообщения. Чтение идёт
+    // раньше проверки: реактивный стор подписывает эффект только на него.
+    if (next === undefined || !hasOwn(current, segment)) return undefined
+    if (separatorIndex === -1) return next
 
     current = next
 

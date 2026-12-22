@@ -2,7 +2,7 @@ import { computed, reactive, readonly, ref, shallowRef, type Ref, type ShallowRe
 import { compileTemplate, type MessageFunction } from './compiler'
 import { HookManager, warn, type FintI18nHooks } from './hooks'
 import { isBlockPattern, LocaleLoaderRegistry } from './loader-registry'
-import { deepMerge, ensureBranch, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
+import { deepMerge, ensureBranch, getMessageValue, hasOwn, isMessageObject, mergeMessageValues } from './message-utils'
 import { tagChain } from './negotiate'
 import { compilePluralForms, isPluralForms } from './plural'
 import { normalizeTranslateParams } from './translate-params'
@@ -889,7 +889,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       const path = blockName.split('.')
       let target: any = localeMessages
       for (let i = 0; i < path.length - 1 && target; i++) {
-        target = typeof target === 'object' ? target[path[i]] : undefined
+        target = typeof target === 'object' && hasOwn(target, path[i]) ? target[path[i]] : undefined
       }
       if (target && typeof target === 'object') {
         delete target[path[path.length - 1]]

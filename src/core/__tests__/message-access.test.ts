@@ -184,3 +184,30 @@ describe('unloadBlock', () => {
     expect(i18n.isBlockLoaded('common', 'ru')).toBe(true)
   })
 })
+
+describe('__proto__ в ключе и в имени блока', () => {
+  it('ключ не выходит на прототип словаря', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'common', { a: 'x' })
+
+    for (const key of ['__proto__', 'common.__proto__', 'common.__proto__.constructor', 'common.constructor.prototype']) {
+      expect(i18n.te(key)).toBe(false)
+      expect(i18n.t(key, { a: 1 })).toBe(key)
+      expect(i18n.tm(key)).toBeUndefined()
+    }
+  })
+
+  it('выгрузка не трогает Object.prototype', () => {
+    const shared = Object.prototype
+    const original = Object.getOwnPropertyDescriptor(shared, 'propertyIsEnumerable')!
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'common', { a: 'x' })
+
+    i18n.unloadBlock('__proto__.propertyIsEnumerable')
+    i18n.unloadBlock('common.__proto__.propertyIsEnumerable')
+
+    const survived = Object.hasOwn(shared, 'propertyIsEnumerable')
+    Object.defineProperty(shared, 'propertyIsEnumerable', original)
+    expect(survived).toBe(true)
+  })
+})
