@@ -1,4 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, request, type RequestListener } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -112,6 +114,64 @@ describe('writePatch', () => {
     expect(() => writePatch(root, { en: { '../../etc': { passwd: 'x' } } }, false)).toThrow('unsafe key path')
   })
 
+  it('не принимает __proto__ сегментом пути', () => {
+    const root = fixture({ 'en/common.json': {} })
+    const hostile = JSON.parse('{"common":{"__proto__":{"polluted":"yes"}}}')
+
+    expect(() => writePatch(root, { en: hostile }, true)).toThrow('unsafe key path')
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+  })
+
+  it('без overwrite не затирает строку, стоящую на пути к ключу', () => {
+    const root = fixture({ 'en/common.json': { hello: 'Hi' } })
+    const patch = { en: { common: { hello: { sub: '' } } } }
+
+    expect(writePatch(root, patch, false)).toEqual([])
+    expect(read(root, 'en/common.json')).toEqual({ hello: 'Hi' })
+
+    writePatch(root, patch, true)
+    expect(read(root, 'en/common.json')).toEqual({ hello: { sub: '' } })
+  })
+
+  it('без overwrite не превращает набор плюральных форм в раздел', () => {
+    const files = { one: '{n} file', other: '{n} files' }
+    const root = fixture({ 'en/common.json': { files } })
+
+    expect(writePatch(root, { en: { common: { files: { title: '' } } } }, false)).toEqual([])
+    expect(read(root, 'en/common.json')).toEqual({ files })
+  })
+
+  it('в том числе набор, которым является весь блок', () => {
+    const files = { one: '{n} file', other: '{n} files' }
+    const root = fixture({ 'en/files.json': files })
+
+    expect(writePatch(root, { en: { files: { title: '' } } }, false)).toEqual([])
+    expect(read(root, 'en/files.json')).toEqual(files)
+  })
+
+  it('а недостающую форму в набор дописывает', () => {
+    const root = fixture({ 'ru/common.json': { files: { other: '{n} файла' } } })
+
+    writePatch(root, { ru: { common: { files: { few: '{n} файла' } } } }, false)
+
+    expect(read(root, 'ru/common.json')).toEqual({ files: { other: '{n} файла', few: '{n} файла' } })
+  })
+
+  it('ключ без блока в каталожной раскладке класть некуда', () => {
+    const root = fixture({ 'en/common.json': {} })
+
+    expect(writePatch(root, { en: { hello: '' } }, false)).toEqual([])
+    expect(existsSync(join(root, 'en/hello.json'))).toBe(false)
+  })
+
+  it('заводит ключ, чьё имя совпало с унаследованным', () => {
+    const root = fixture({ 'en/common.json': {} })
+
+    writePatch(root, { en: { common: { toString: '' } } }, false)
+
+    expect(Object.keys(read(root, 'en/common.json'))).toEqual(['toString'])
+  })
+
   it('сохраняет форматирование словарей: два пробела и перевод строки', () => {
     const root = fixture({ 'en/common.json': { hello: 'Hello' } })
 
@@ -147,6 +207,8 @@ function handler(root: string) {
 
 interface FakeRequest {
   method: string
+  headers: Record<string, string>
+  setEncoding: (encoding: string) => void
   on: (event: string, fn: (chunk?: string) => void) => void
 }
 
@@ -166,7 +228,12 @@ function call(root: string, method: string, body?: string) {
     end: (payload) => { res.body = payload ?? '' },
   }
 
-  handler(root)({ method, on: (event, fn) => { (listeners[event] ??= []).push(fn) } }, response)
+  handler(root)({
+    method,
+    headers: { 'content-type': 'application/json' },
+    setEncoding: () => {},
+    on: (event, fn) => { (listeners[event] ??= []).push(fn) },
+  }, response)
 
   if (body !== undefined) {
     listeners.data?.forEach(fn => fn(body))
@@ -227,5 +294,60 @@ describe('эндпоинт плагина', () => {
 
     expect(res.statusCode).toBe(400)
     expect(res.json().error).toContain('cannot parse')
+  })
+})
+
+/** Настоящий HTTP: поддельный запрос не воспроизвёл бы ни заголовков, ни разрыва чанков. */
+async function post(root: string, contentType: string, chunks: Uint8Array[], headers: Record<string, string> = {}) {
+  const server = createServer(handler(root) as unknown as RequestListener)
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+
+  try {
+    return await new Promise<number | undefined>((resolve, reject) => {
+      const req = request({
+        port: (server.address() as AddressInfo).port,
+        host: '127.0.0.1',
+        method: 'POST',
+        headers: { 'content-type': contentType, ...headers },
+      }, (res) => { res.resume().on('end', () => resolve(res.statusCode)) })
+      req.on('error', reject)
+
+      const send = (index: number) => {
+        if (index === chunks.length) req.end()
+        else req.write(chunks[index], () => setTimeout(send, 20, index + 1))
+      }
+      send(0)
+    })
+  }
+  finally {
+    server.close()
+  }
+}
+
+describe('эндпоинт по настоящему HTTP', () => {
+  const body = new TextEncoder().encode(JSON.stringify({ patch: { en: { common: { bye: 'Пока' } } } }))
+
+  it('собирает символ, разрезанный границей чанка', async () => {
+    const root = fixture({ 'en/common.json': {} })
+    // Первый байт кириллической буквы — и сразу разрыв.
+    const cut = body.findIndex(byte => byte > 127) + 1
+
+    expect(await post(root, 'application/json', [body.slice(0, cut), body.slice(cut)])).toBe(200)
+    expect(read(root, 'en/common.json')).toEqual({ bye: 'Пока' })
+  })
+
+  it('отклоняет «простой» запрос, который чужая страница шлёт без разрешения', async () => {
+    const root = fixture({ 'en/common.json': {} })
+
+    expect(await post(root, 'text/plain', [body])).toBe(415)
+    expect(read(root, 'en/common.json')).toEqual({})
+  })
+
+  it('отклоняет чужой сайт и тогда, когда CORS dev-сервера открыт всем', async () => {
+    const root = fixture({ 'en/common.json': {} })
+
+    expect(await post(root, 'application/json', [body], { 'sec-fetch-site': 'cross-site' })).toBe(403)
+    expect(read(root, 'en/common.json')).toEqual({})
+    expect(await post(root, 'application/json', [body], { 'sec-fetch-site': 'same-origin' })).toBe(200)
   })
 })

@@ -3,7 +3,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
 
 const ENDPOINT = '/__fint-i18n/messages'
-const SAFE_SEGMENT = /^[\w-]+$/
+const SAFE_SEGMENT = /^(?!__proto__$)[\w-]+$/
 
 export interface FintI18nDevtoolsOptions {
   /**
@@ -45,20 +45,38 @@ export function flatten(tree: Record<string, unknown>, prefix: string[] = []): [
   return out
 }
 
+const isObject = (value: unknown): boolean => !!value && typeof value === 'object'
+
+// Повторяет `isPluralForms` ядра: слой dev-сервера рантайм не импортирует.
+const PLURAL_KEY = /^(?:zero|one|two|few|many|other|=-?\d+(?:\.\d+)?)$/
+const isPluralForms = (node: Record<string, unknown>): boolean =>
+  Object.keys(node).length > 0 && Object.entries(node).every(([key, value]) => PLURAL_KEY.test(key) && typeof value === 'string')
+
 /**
- * Кладёт значение по пути. Возвращает `false`, если значение уже было и
- * перезапись не разрешена: заготовка из промахов не должна затирать перевод.
+ * Кладёт значение по пути. Возвращает `false`, если перезапись не разрешена, а
+ * место занято: заготовка из промахов не должна затирать перевод — ни сам ключ,
+ * ни строку, стоящую на пути к нему. Набор плюральных форм — тоже перевод: с
+ * посторонним ключом внутри он перестал бы им быть.
  */
 export function setDeep(target: Record<string, any>, path: string[], value: unknown, overwrite: boolean): boolean {
+  const breaksForms = (node: Record<string, any>, key: string) =>
+    !overwrite && !PLURAL_KEY.test(key) && isPluralForms(node)
+
   let node = target
 
-  for (let i = 0; i < path.length - 1; i++) {
-    if (!node[path[i]] || typeof node[path[i]] !== 'object') node[path[i]] = {}
-    node = node[path[i]]
+  for (const segment of path.slice(0, -1)) {
+    if (breaksForms(node, segment)) return false
+
+    const taken = Object.hasOwn(node, segment)
+    if (!taken || !isObject(node[segment])) {
+      if (taken && !overwrite) return false
+      node[segment] = {}
+    }
+    node = node[segment]
   }
 
   const leaf = path[path.length - 1]
-  if (!overwrite && leaf in node) return false
+  if (breaksForms(node, leaf) || (!overwrite && Object.hasOwn(node, leaf))) return false
 
   node[leaf] = value
   return true
@@ -107,6 +125,9 @@ export function writePatch(localesRoot: string, patch: MessagePatch, overwrite: 
         throw new Error(`[fint-i18n] refusing to write outside ${root}`)
       }
 
+      // Ключ без блока: в каталожной раскладке файл — это блок, и класть нечего.
+      if (target.rest.length === 0) continue
+
       const content = readJson(target.file)
       if (!setDeep(content, target.rest, value, overwrite)) continue
 
@@ -148,7 +169,24 @@ export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
           return
         }
 
+        // Чужая страница может послать POST на localhost, но только «простым»
+        // запросом: с JSON браузер сначала спросит разрешения. Получить его она
+        // может при `server.cors: true`, поэтому проверяется и сам источник.
+        if (req.headers['sec-fetch-site'] === 'cross-site') {
+          res.statusCode = 403
+          res.end()
+          return
+        }
+
+        if (!req.headers['content-type']?.startsWith('application/json')) {
+          res.statusCode = 415
+          res.end()
+          return
+        }
+
         let body = ''
+        // Без этого многобайтный символ на стыке двух чанков превращается в мусор.
+        req.setEncoding('utf8')
         req.on('data', (chunk) => { body += chunk })
         req.on('end', () => {
           res.setHeader('content-type', 'application/json')
