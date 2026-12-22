@@ -10,15 +10,37 @@ export function baseLanguage(tag: string): string | undefined {
   return dash > 0 ? tag.slice(0, dash) : undefined
 }
 
-/**
- * Тег без последнего подтега: `zh-Hant-TW` → `zh-Hant` → `zh`. Усечение по
- * одному, а не сразу до языка: иначе тайваньский читатель получал бы
- * упрощённую письменность при наличии традиционной.
- */
-export function parentTag(tag: string): string | undefined {
+/** Тег без последнего подтега: `zh-Hant-TW` → `zh-Hant` → `zh`. */
+function parentTag(tag: string): string | undefined {
   const dash = tag.lastIndexOf('-')
 
   return dash > 0 ? tag.slice(0, dash) : undefined
+}
+
+/** Письменность, даже если в теге её нет: `zh-TW` → `Hant`. */
+function scriptOf(tag: string): string | undefined {
+  try {
+    return new Intl.Locale(tag).maximize().script
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * Теги, словарь которых годится для `tag`, от точного к общему. Подтеги
+ * отбрасываются по одному, а перед самим языком идёт он же с письменностью:
+ * `zh-TW` → `zh-Hant` → `zh`. Иначе тайваньский читатель получал бы упрощённые
+ * иероглифы при наличии традиционных.
+ */
+export function tagChain(tag: string): string[] {
+  const chain: string[] = []
+  for (let next: string | undefined = tag; next; next = parentTag(next)) chain.push(next)
+
+  const script = chain.length > 1 && scriptOf(tag)
+  if (script) chain.splice(-1, 0, `${chain[chain.length - 1]}-${script}`)
+
+  return chain
 }
 
 /**
@@ -28,7 +50,8 @@ export function parentTag(tag: string): string | undefined {
  * доступных `['en', 'ru']` победит `ru`, а не точное `en`. Каждый запрошенный
  * тег проходит полный каскад — точное совпадение, любой более подробный вариант
  * (`ru` → `ru-RU`), затем то же самое без последнего подтега (`ru-RU` → `ru`) —
- * и только потом наступает очередь следующего.
+ * и только потом наступает очередь следующего. Сначала каскад идёт по локалям той
+ * же письменности: `zh-TW` при `zh-Hans` и `zh-Hant` получает вторую.
  *
  * ```ts
  * const locale = negotiateLocale(navigator.languages, i18n.getAvailableLocales(), 'en')
@@ -52,19 +75,26 @@ export function negotiateLocale(
     if (!byLower.has(lower)) byLower.set(lower, locale)
   }
 
-  for (const requestedTag of tags) {
-    for (let tag: string | undefined = requestedTag.toLowerCase(); tag; tag = parentTag(tag)) {
-      const exact = byLower.get(tag)
-      if (exact !== undefined) return exact
+  const candidates = [...byLower]
 
-      // Обратное направление: запрошен `ru`, а есть только `ru-RU`.
-      for (const [candidateLower, candidate] of byLower) {
-        if (candidateLower.startsWith(`${tag}-`)) return candidate
-      }
-    }
+  for (const requestedTag of tags) {
+    const lower = requestedTag.toLowerCase()
+    const script = scriptOf(lower)
+    const found = cascade(lower, candidates.filter(([tag]) => scriptOf(tag) === script)) ?? cascade(lower, candidates)
+    if (found !== undefined) return found
   }
 
   return fallback
+}
+
+function cascade(requested: string, candidates: [lower: string, locale: Locale][]): Locale | undefined {
+  for (let tag: string | undefined = requested; tag; tag = parentTag(tag)) {
+    // Второй поиск — обратное направление: запрошен `ru`, а есть только `ru-RU`.
+    const found = candidates.find(([lower]) => lower === tag) ?? candidates.find(([lower]) => lower.startsWith(`${tag}-`))
+    if (found) return found[1]
+  }
+
+  return undefined
 }
 
 /**

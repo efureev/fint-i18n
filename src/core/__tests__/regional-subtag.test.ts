@@ -101,4 +101,16 @@ describe('regional subtag resolution', () => {
 
     expect(i18n.t('common.title')).toBe('繁體')
   })
+
+  it('zh-TW is served by zh-Hant, not zh: the script follows from the region', async () => {
+    const zh = async () => ({ title: '简体' })
+    const title = async (loaders: Record<string, any>) => {
+      const i18n = createFintI18n({ locale: 'zh-TW', loaders })
+      await i18n.loadBlock('common')
+      return i18n.t('common.title')
+    }
+
+    expect(await title({ 'zh': { common: zh }, 'zh-Hant': { common: async () => ({ title: '繁體' }) } })).toBe('繁體')
+    expect(await title({ zh: { common: zh } })).toBe('简体')
+  })
 })

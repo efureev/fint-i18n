@@ -5,7 +5,7 @@ import type {
   LocaleLoaderCollection,
   LocaleLoaderSource,
 } from './types'
-import { parentTag } from './negotiate'
+import { tagChain } from './negotiate'
 
 export interface ResolvedLocaleBlockLoaders {
   resolvedBlockName: string
@@ -90,13 +90,13 @@ export class LocaleLoaderRegistry {
   /**
    * Лоадеры блока для локали.
    *
-   * Подтеги отбрасываются по одному: `ru-RU` без собственных лоадеров
-   * резолвится в `ru`, `zh-Hant-TW` — в `zh-Hant`. Сообщения при этом мержатся под
+   * Ищутся по цепочке `tagChain`: `ru-RU` без собственных лоадеров
+   * резолвится в `ru`, `zh-TW` — в `zh-Hant`. Сообщения при этом мержатся под
    * запрошенную локаль (`ru-RU`) — так регион доезжает до `Intl`, а `t()` и
    * инвалидация кэша продолжают работать по точному ключу.
    */
   public resolve(locale: Locale, blockName: string): ResolvedLocaleBlockLoaders | null {
-    for (let tag: Locale | undefined = locale; tag; tag = parentTag(tag)) {
+    for (const tag of tagChain(locale)) {
       const resolved = this.resolveIn(tag, blockName)
       if (resolved) return resolved
     }

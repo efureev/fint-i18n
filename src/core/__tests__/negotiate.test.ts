@@ -45,6 +45,28 @@ describe('negotiateLocale', () => {
     expect(negotiateLocale('zh-Hant-HK', ['zh'])).toBe('zh')
   })
 
+  // `zh-TW` пишет традиционными иероглифами, хотя в самом теге этого не сказано.
+  it.each([
+    ['zh-TW', ['zh-Hans', 'zh-Hant'], 'zh-Hant'],
+    ['zh-HK', ['zh', 'zh-Hant'], 'zh-Hant'],
+    ['zh-CN', ['zh-Hant', 'zh-Hans'], 'zh-Hans'],
+    ['zh', ['zh-Hant', 'zh-Hans'], 'zh-Hans'],
+    ['zh-Hant-HK', ['zh-CN', 'zh-TW'], 'zh-TW'],
+    ['sr-ME', ['sr', 'sr-Latn'], 'sr-Latn'],
+  ])('%s from %j is %s: the script the reader knows comes first', (requested, available, expected) => {
+    expect(negotiateLocale(requested, available)).toBe(expected)
+  })
+
+  it('gives another script of the language rather than another language', () => {
+    expect(negotiateLocale(['zh-TW', 'en'], ['en', 'zh-Hans'])).toBe('zh-Hans')
+  })
+
+  it('does not trip over a tag Intl cannot parse', () => {
+    expect(negotiateLocale(['zh_TW', 'en'], ['zh-Hans', 'en'])).toBe('en')
+    expect(negotiateLocale('zh-TW', ['zh_TW', 'zh'])).toBe('zh')
+    expect(negotiateLocale('zh_TW', ['zh', 'zh_TW'])).toBe('zh_TW')
+  })
+
   it('returns the fallback when nothing matches', () => {
     expect(negotiateLocale(['pt-BR'], ['en', 'ru'], 'en')).toBe('en')
     expect(negotiateLocale(['pt-BR'], ['en', 'ru'])).toBeUndefined()

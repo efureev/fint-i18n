@@ -269,7 +269,7 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 **Loader Resolving Rules:**
 - First, it looks for an exact `blockName` match.
 - If an exact block is not found and the name contains a dot, it looks for the nearest parent block (`pages.articles.comments` → `pages.articles` → `pages`).
-- If the locale carries subtags and has no such loader, they are dropped one at a time: `zh-Hant-TW` → `zh-Hant` → `zh`.
+- If the locale carries subtags and has no such loader, they are dropped one at a time: `zh-Hant-TW` → `zh-Hant` → `zh`. The script is looked up even if the tag does not name it: `zh-TW` → `zh-Hant` → `zh`.
 - If multiple loaders are found for a block, they are executed sequentially.
 
 ### `addLoaders(source)`
@@ -779,6 +779,11 @@ Each requested tag runs a full cascade before the next one gets a turn:
 2. a more specific variant of the same tag — `ru` matches `ru-RU`;
 3. the same two steps with the last subtag dropped — `ru-RU` matches `ru`, and
    `zh-Hant-HK` tries `zh-Hant` before `zh`, so the script survives.
+
+Locales written in the reader's script are tried first, even if the tag does not
+name it: from `['zh-Hans', 'zh-Hant']`, `zh-TW` gets `zh-Hant` and `zh-CN` gets
+`zh-Hans`. If there is none, another script of the same language still beats
+another language.
 
 **Request order beats exactness.** From `['ru-RU', 'en']` against `['en', 'ru']`
 the result is `ru`, not `en`: the first tag is a stronger preference than the

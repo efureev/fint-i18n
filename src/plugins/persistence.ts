@@ -1,5 +1,6 @@
 import type { FintI18n, FintI18nPlugin, Locale } from '../core'
 import { negotiateLocale, warn } from '../core'
+import { tagChain } from '../core/negotiate'
 import { PluginSubscriptions } from './subscriptions'
 
 export interface PersistenceOptions {
@@ -104,7 +105,7 @@ export class PersistencePlugin implements FintI18nPlugin {
       const match = negotiateLocale([value], known)
       const served = !this.options.allowedLocales && match && i18n.getKnownLocales().includes(match)
 
-      return (served && value.startsWith(`${match}-`) && isCanonicalTag(value) ? value : match) ?? null
+      return (served && tagChain(value).includes(match) && isCanonicalTag(value) ? value : match) ?? null
     }
 
     // Load initial locale

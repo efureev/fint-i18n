@@ -171,6 +171,16 @@ describe('PersistencePlugin: хранилище недоступно', () => {
     expect(create().locale.value).toBe('en-GB')
   })
 
+  it('keeps a region served by a dictionary in its script', () => {
+    const i18n = createFintI18n({
+      locale: 'en',
+      loaders: { 'en': { a: async () => ({}) }, 'zh-Hans': { a: async () => ({}) }, 'zh-Hant': { a: async () => ({}) } },
+      plugins: [new PersistencePlugin({ storage: makeStorage('zh-TW'), syncTabs: false })],
+    })
+
+    expect(i18n.locale.value).toBe('zh-TW')
+  })
+
   it.each(['en-<script>', 'en-gb', 'en-'])('does not take a malformed tag for a region: %s', (stored) => {
     const i18n = createFintI18n({
       locale: 'ru',

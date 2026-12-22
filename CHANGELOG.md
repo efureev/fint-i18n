@@ -48,6 +48,7 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   Flags and exit codes are the same.
 - **Locale subtags are dropped one at a time.** `zh-Hant-TW` is served by
   `zh-Hant` before `zh`, both in loader resolution and in `negotiateLocale()`.
+  A region implies its script: `zh-TW` gets `zh-Hant`, not `zh-Hans` or `zh`.
   `negotiateLocale('zh-Hant', ['zh', 'zh-Hant-TW'])` now gives `zh-Hant-TW`; a
   language with a region, such as `ru-RU`, behaves as before.
 - **`isBlockLoaded()` no longer counts a loaded grandparent** when a closer loader

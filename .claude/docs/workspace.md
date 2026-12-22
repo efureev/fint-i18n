@@ -61,7 +61,7 @@ src/
     instance.ts           FintI18n: t, loadBlock, setLocale, счётчики, merge
     loader-registry.ts    нормализация лоадеров, восходящий резолвинг, wildcard
     negotiate.ts          подбор локали: negotiateLocale, parseAcceptLanguage,
-                          усечение подтегов (parentTag)
+                          цепочка подходящих тегов (tagChain)
     compiler.ts           JIT-компиляция шаблонов (без new Function)
     hooks.ts              HookManager + типы FintI18nHooks
     message-utils.ts      deepMerge, ensureBranch, getMessageValue,

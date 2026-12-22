@@ -86,7 +86,7 @@ When `loadBlock(blockName)` is called, the library follows these rules:
 
 1. It first searches for an **exact** match for `blockName`.
 2. If no exact match is found and the block is nested, it looks for the nearest parent block.
-3. If the locale carries subtags and neither step found anything, both are repeated with the subtags dropped one at a time: `ru-RU` → `ru`, `zh-Hant-TW` → `zh-Hant` → `zh`.
+3. If the locale carries subtags and neither step found anything, both are repeated with the subtags dropped one at a time: `ru-RU` → `ru`, `zh-Hant-TW` → `zh-Hant` → `zh`. A region implies its script, so `zh-TW` goes through `zh-Hant` too.
 4. If multiple loaders are registered for the found block, they are executed **sequentially**.
 
 Example:
