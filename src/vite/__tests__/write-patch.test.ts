@@ -350,4 +350,17 @@ describe('эндпоинт по настоящему HTTP', () => {
     expect(read(root, 'en/common.json')).toEqual({})
     expect(await post(root, 'application/json', [body], { 'sec-fetch-site': 'same-origin' })).toBe(200)
   })
+
+  // На адреса вроде `http://192.168.0.5` браузер `Sec-Fetch-Site` не шлёт.
+  it.each([
+    ['чужой сайт', 'https://evil.example', 403],
+    ['изолированный фрейм', 'null', 403],
+    ['та же страница', 'http://127.0.0.1:5173', 200],
+    ['бэкенд на другом порту', 'http://127.0.0.1:8000', 200],
+  ])('без Sec-Fetch-Site судит по Origin: %s', async (_, origin, status) => {
+    const root = fixture({ 'en/common.json': {} })
+
+    expect(await post(root, 'application/json', [body], { origin })).toBe(status)
+    expect(read(root, 'en/common.json')).toEqual(status === 200 ? { bye: 'Пока' } : {})
+  })
 })

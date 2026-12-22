@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import type { IncomingHttpHeaders } from 'node:http'
 import { dirname, join, resolve, sep } from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -80,6 +81,25 @@ export function setDeep(target: Record<string, any>, path: string[], value: unkn
 
   node[leaf] = value
   return true
+}
+
+/**
+ * Пришёл ли запрос с чужого сайта. `Sec-Fetch-Site` странице не подделать, но на
+ * адреса вроде `http://192.168.0.5` браузер его не шлёт — там судим по `Origin`.
+ * Порт не сверяется: бэкенд рядом с Vite — обычная схема. Нет ни того, ни
+ * другого — это не браузер, и подставить его чужая страница не может.
+ */
+function isForeign(headers: IncomingHttpHeaders): boolean {
+  const site = headers['sec-fetch-site']
+  if (site) return site === 'cross-site'
+  if (!headers.origin) return false
+
+  try {
+    return new URL(headers.origin).hostname !== new URL(`http://${headers.host}`).hostname
+  }
+  catch {
+    return true
+  }
 }
 
 function readJson(file: string): Record<string, unknown> {
@@ -172,7 +192,7 @@ export function fintI18nDevtools(options: FintI18nDevtoolsOptions): Plugin {
         // Чужая страница может послать POST на localhost, но только «простым»
         // запросом: с JSON браузер сначала спросит разрешения. Получить его она
         // может при `server.cors: true`, поэтому проверяется и сам источник.
-        if (req.headers['sec-fetch-site'] === 'cross-site') {
+        if (isForeign(req.headers)) {
           res.statusCode = 403
           res.end()
           return

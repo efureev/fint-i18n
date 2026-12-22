@@ -16,7 +16,7 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **The dev-server endpoint rejects requests from other sites.** Any page open in
   the browser could send a plain cross-origin `POST` to `localhost` and write
   into the dictionaries. Only `application/json` is accepted now, and a request
-  the browser marks as cross-site is refused even with `server.cors: true`.
+  from another site is refused even with `server.cors: true`.
 
 ### Changed
 
