@@ -91,6 +91,13 @@ methods without touching the instance. If someone else has wrapped a method on
 top since, their wrapper stays and the devtools one underneath goes silent. Needed when the panel closes while the
 application keeps running.
 
+### The console
+
+Devtools only watches. The library writes an error or a warning to the console when
+nobody is subscribed to `onError` or `onWarning`, and with devtools as the only
+subscriber the message is still there. A subscriber of your own takes it over, as
+usual.
+
 ## The in-app panel
 
 `mountDevtoolsOverlay(devtools, options?)` mounts the panel and returns an

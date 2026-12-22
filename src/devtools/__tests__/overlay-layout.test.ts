@@ -328,6 +328,21 @@ describe('панель: восстановление, край и сброс', (
     unmount()
   })
 
+  it('двойной клик по кнопке в шапке положения не стирает', async () => {
+    const { storage, spies } = fakeStorage({
+      [KEY]: JSON.stringify({ anchor: { edgeX: 'left', edgeY: 'top', dx: 40, dy: 50 } }),
+    })
+    const { unmount } = await mountPanel(storage)
+
+    el('.head button').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await settle()
+
+    expect(el('.root').style.left).toBe('40px')
+    expect(spies.removeItem).not.toHaveBeenCalled()
+
+    unmount()
+  })
+
   it('storage: false отключает и чтение, и запись', async () => {
     const { unmount } = await mountPanel(false)
 

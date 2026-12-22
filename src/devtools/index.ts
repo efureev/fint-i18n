@@ -4,6 +4,7 @@ import type { FintI18n, FintI18nHooks, Locale } from '../core'
 import { createActions } from './actions'
 import { isNameTaken, publishToBridge } from './bridge'
 import { createDevServer } from './dev-server'
+import { readSubscriberCount } from './internals'
 import { createMetrics, type DevtoolsMetrics } from './metrics'
 import { applyMode, type DevtoolsMode } from './modes'
 import { createSimulator, type DevtoolsSimulator } from './simulator'
@@ -130,7 +131,9 @@ function currentComponent(): { instance: object, name: string } | null {
  */
 export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): FintI18nDevtools {
   const timeline = createTimeline(options.eventLimit)
-  const state = createShadowState()
+  let state = createShadowState()
+  /** Чьё состояние накоплено: подключённому заново инстансу его история нужна, другому — нет. */
+  let stateOwner: WeakRef<FintI18n> | undefined
 
   let target: FintI18n | null = null
   let unpublish: (() => void) | undefined
@@ -160,6 +163,14 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
   const on = <K extends keyof FintI18nHooks>(instance: FintI18n, hook: K, fn: FintI18nHooks[K]) => {
     offHooks.push(instance.hooks.on(hook, fn))
   }
+
+  /**
+   * Подписка на `onError` и `onWarning` глушит консоль: ядро считает, что
+   * сообщение забрало приложение. Devtools только наблюдает, поэтому, оставшись
+   * единственным подписчиком, говорит за ядро.
+   */
+  const isOnlySubscriber = (instance: FintI18n, hook: keyof FintI18nHooks) =>
+    readSubscriberCount(instance, hook) === 1
 
   const detach = () => {
     if (!target) return
@@ -199,6 +210,10 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
 
     install(instance: FintI18n) {
       if (target) detach()
+      if (stateOwner?.deref() !== instance) {
+        state = createShadowState()
+        stateOwner = new WeakRef(instance)
+      }
       target = instance
       name = pickName(options.name)
 
@@ -218,7 +233,10 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
         timeline.push('blockLoadEnd', { block, locale })
       })
 
-      on(instance, 'onError', ({ error, block, locale }) => {
+      on(instance, 'onError', ({ error, ...context }) => {
+        const { block, locale } = context
+        if (isOnlySubscriber(instance, 'onError')) console.error('[fint-i18n] Unhandled error:', error, context)
+
         state.blockLoadFailed(block, locale, error)
         timeline.push('error', {
           block,
@@ -251,6 +269,9 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
       })
 
       on(instance, 'onWarning', ({ code, message, context }) => {
+        if (isOnlySubscriber(instance, 'onWarning')) console.warn(`[fint-i18n] ${message}`)
+        if (code === 'no-loader') state.blockLoadFailed(context?.block as string, context?.locale as Locale, message)
+
         if (state.warningSeen(code, message, context)) {
           timeline.push('warning', { code, message, context })
         }
@@ -306,8 +327,9 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
       }
     },
 
-    uninstall() {
-      detach()
+    // Один объект могли передать двум инстансам: первый, уходя, отцеплял бы второй.
+    uninstall(instance?: FintI18n) {
+      if (!instance || instance === target) detach()
     },
 
     detach,

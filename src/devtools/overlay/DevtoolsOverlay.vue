@@ -261,6 +261,10 @@ function resetLayout() {
   clearLayout(storage)
 }
 
+function resetByHead(event: MouseEvent) {
+  if (!(event.target as HTMLElement).closest('button')) resetLayout()
+}
+
 function applyStored() {
   const stored = readLayout(storage)
 
@@ -573,7 +577,7 @@ function exportReport() {
         class="head"
         :title="t('head.hint')"
         @pointerdown="startDrag"
-        @dblclick="resetLayout"
+        @dblclick="resetByHead"
       >
         <span class="title">fint-i18n</span>
         <span class="chip">{{ snapshot?.locale ?? '—' }}</span>

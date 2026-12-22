@@ -1,4 +1,4 @@
-import type { FintI18n, Locale } from '../core'
+import type { FintI18n, FintI18nHooks, Locale } from '../core'
 import type { InstanceOptions } from './types'
 
 /**
@@ -54,6 +54,13 @@ export function readPluginNames(instance: FintI18n): string[] | null {
 
 export function readDisposed(instance: FintI18n): boolean {
   return (instance as unknown as Record<string, unknown>).disposed === true
+}
+
+/** Сколько подписчиков у хука. */
+export function readSubscriberCount(instance: FintI18n, hook: keyof FintI18nHooks): number | null {
+  const hooks = (instance.hooks as unknown as { hooks?: unknown }).hooks
+
+  return hooks instanceof Map ? hooks.get(hook)?.length ?? 0 : null
 }
 
 /** Счётчики использований блоков — иначе видны только с момента подключения. */

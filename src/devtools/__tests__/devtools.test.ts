@@ -358,3 +358,81 @@ describe('createDevtools: мост в window', () => {
     expect(bridge()).toBeUndefined()
   })
 })
+
+describe('один devtools на два инстанса', () => {
+  it('dispose() первого не отцепляет второй', () => {
+    const devtools = createDevtools()
+    const first = createFintI18n({ locale: 'en', plugins: [devtools] })
+    createFintI18n({ locale: 'ru', plugins: [devtools] })
+
+    first.dispose()
+
+    expect(devtools.snapshot().locale).toBe('ru')
+  })
+
+  it('снимок второго не содержит промахов и блоков первого', async () => {
+    const devtools = createDevtools()
+    const first = createFintI18n({ locale: 'en', plugins: [devtools], loaders: { en: { a: async () => ({ k: 'v' }) } } })
+    first.t('old.miss')
+    await first.loadBlock('a')
+
+    createFintI18n({ locale: 'ru', plugins: [devtools] })
+
+    expect(devtools.snapshot()).toMatchObject({ missingKeys: [], blocks: [], warnings: [], fallbacks: [] })
+  })
+
+  it('повторное подключение к тому же инстансу историю сохраняет', () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+    i18n.t('some.miss')
+
+    devtools.detach()
+    devtools.install(i18n)
+
+    expect(devtools.snapshot().missingKeys).toHaveLength(1)
+  })
+})
+
+describe('devtools наблюдает и ничего не меняет', () => {
+  it('блок без лоадера не остаётся в статусе loading', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await i18n.loadBlock('nope')
+
+    expect(devtools.snapshot().blocks).toMatchObject([{ block: 'nope', status: 'failed', error: expect.stringContaining('No loader') }])
+    warn.mockRestore()
+  })
+
+  it.each([
+    ['без других подписчиков консоль говорит то же, что и без devtools', false],
+    ['подписчик приложения забирает сообщения себе, как и без devtools', true],
+  ])('%s', async (_, subscribed) => {
+    const spies = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map(spy => spy.mockImplementation(() => {}))
+
+    const run = async (plugins: ReturnType<typeof createDevtools>[]) => {
+      const i18n = createFintI18n({ locale: 'en', plugins, loaders: { en: { bad: async () => { throw new Error('404') } } } })
+      if (subscribed) {
+        i18n.hooks.on('onError', () => {})
+        i18n.hooks.on('onWarning', () => {})
+      }
+      await i18n.loadBlock('bad').catch(() => {})
+      await i18n.loadBlock('none')
+
+      return spies.map((spy) => {
+        const { calls } = spy.mock
+        const seen = [...calls]
+        spy.mockClear()
+        return seen
+      })
+    }
+
+    const plain = await run([])
+    const watched = await run([createDevtools()])
+    spies.forEach(spy => spy.mockRestore())
+
+    expect(plain.map(calls => calls.length)).toEqual(subscribed ? [0, 0] : [1, 1])
+    expect(watched).toEqual(plain)
+  })
+})

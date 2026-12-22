@@ -135,4 +135,17 @@ describe('метрики', () => {
     devtools.metrics.disable()
     expect(i18n.hooks.has('onTranslate')).toBe(false)
   })
+  it('смена доли не пересчитывает уже сосчитанное по новой', () => {
+    const { devtools, i18n } = setup()
+    devtools.metrics.enable({ sampling: 1 })
+    for (let i = 0; i < 10; i++) i18n.t('common.hello')
+    devtools.metrics.disable()
+
+    devtools.metrics.enable({ sampling: 1 })
+    expect(devtools.metrics.snapshot().calls).toBe(10)
+    devtools.metrics.disable()
+
+    devtools.metrics.enable({ sampling: 100 })
+    expect(devtools.metrics.snapshot()).toMatchObject({ calls: 0, counted: 0, topKeys: [] })
+  })
 })

@@ -67,12 +67,16 @@ export function createMetrics(
     enable(options = {}) {
       if (off) return
 
-      sampling = Math.max(1, Math.floor(options.sampling ?? DEFAULT_SAMPLING))
+      const next = Math.max(1, Math.floor(options.sampling ?? DEFAULT_SAMPLING))
+      // Оценка — `counted × sampling`: сосчитанное при другой доле в неё не входит.
+      if (next !== sampling) {
+        counts.clear()
+        counted = 0
+      }
+      sampling = next
       seen = 0
 
       off = instance.hooks.on('onTranslate', (data) => {
-        // Отсчёт до подписки не сбрасывается: иначе при семплировании 1/N
-        // первым всегда попадал бы N-й вызов после включения, а не случайный.
         if (++seen % sampling !== 0) return data
 
         counted++

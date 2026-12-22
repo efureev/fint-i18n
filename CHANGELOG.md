@@ -178,7 +178,12 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   disk was visible only on another tab; a failed reload became an unhandled
   rejection of the application; an interrupted drag stuck to the pointer. In the Vue
   Devtools inspector an edit of one locale was written into another. `waitFor()`
-  timed out on a block served by its parent's loader.
+  timed out on a block served by its parent's loader. Attaching devtools silenced
+  the errors and warnings of the library in the console. A block without a loader
+  stayed `loading` forever; one devtools object given to two instances was detached
+  by the first `dispose()` and mixed their state; changing the sampling rate
+  recalculated what had been counted; a double click on a button in the header reset
+  the position of the panel.
 - **`loadBlock('prefix.**')` took quadratic time** in the number of blocks.
 
 ### Docs
