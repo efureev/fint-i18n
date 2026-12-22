@@ -159,4 +159,32 @@ describe('extractUsedKeys', () => {
 
     expect([...used]).toEqual([])
   })
+
+  it('reads JSX in .tsx and .js files and in <script lang="tsx">', async () => {
+    const root = fixture({
+      'C.js': `export const C = () => <p>{t('js.body')}</p>`,
+      'D.ts': `const value = <string>t('ts.cast')`,
+      'A.tsx': `export const A = () => <p title={t('jsx.title')}>{t('jsx.body')}</p>`,
+      'B.vue': `<script lang="tsx">export default () => <p title={t('sfc.title')}>{t('sfc.body')}</p></script>`,
+    })
+
+    const { used } = await extractUsedKeys([root])
+
+    expect([...used].sort()).toEqual(['js.body', 'jsx.body', 'jsx.title', 'sfc.body', 'sfc.title', 'ts.cast'])
+  })
+
+  it('says which template it could not read instead of failing or staying silent', async () => {
+    const root = fixture({
+      'External.vue': `<script setup>t('a.b')</script><template src="./external.html"></template>`,
+      'Pug.vue': `<template lang="pug">p {{ t('c.d') }}</template>`,
+    })
+
+    const { used, dynamic } = await extractUsedKeys([root])
+
+    expect([...used]).toEqual(['a.b'])
+    expect(dynamic).toEqual([
+      expect.stringContaining('External.vue: <template src="./external.html">'),
+      expect.stringContaining('Pug.vue: <template lang="pug">'),
+    ])
+  })
 })

@@ -215,8 +215,7 @@ export function migrateTree(tree, locale, options = {}) {
 }
 
 function detectIndent(source) {
-  const match = source.match(/\n(\s+)\S/)
-  return match ? match[1].length : 2
+  return source.match(/\n([ \t]+)\S/)?.[1] ?? 2
 }
 
 /**

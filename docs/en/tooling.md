@@ -87,7 +87,8 @@ through the TypeScript AST and `@vue/compiler-sfc`, not regular expressions, so 
 `t('…')` in a comment or inside a string literal is not mistaken for a call. It
 understands:
 
-- `t()`, `te()`, `tm()` and `$t()`, wherever the callee lands (`i18n.t`, `scope.t`);
+- `t()`, `te()`, `tm()` and `$t()`, wherever the callee lands (`i18n.t`, `scope.t`),
+  in `.vue`, `.ts`, `.js` and their JSX variants;
 - `v-t="'key'"` and `v-t="{ path: 'key' }"`;
 - keys relative to a prefixed scope — after
   `useI18nScope(['profile'], { prefix: true })`, a `t('title')` in that file is
@@ -106,6 +107,9 @@ complete the list is:
 
 `tm('common.menu')` marks the whole subtree as used, which is the point of `tm()`:
 the component does not name the individual keys.
+
+A `<template>` the tool cannot parse — `lang="pug"` or an external `src` — is
+listed there too: its keys were not seen.
 
 Pass `--strict` to make unused keys fail as well — reasonable once you have no
 dynamic keys left, and misleading before that.

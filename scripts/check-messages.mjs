@@ -148,6 +148,7 @@ export function checkPluralCompleteness(locales) {
 // ---------------------------------------------------------------- код
 
 const SCOPE_FNS = new Set(['useI18nScope', 'useI18nScopeSync'])
+const SOURCE_FILES = new Set(['.vue', '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'])
 
 /**
  * Парсеры не входят в зависимости пакета: скрипт может запускаться из чужого
@@ -185,9 +186,10 @@ function findInProject(name) {
  * прямой вызов, поддерево через `tm()` и вызов относительно блока при
  * `prefix: true`.
  */
-async function extractFromScript(code, fileName, acc) {
+async function extractFromScript(code, fileName, acc, parseAs = fileName) {
   const ts = await loadParser('typescript', '.ts/.js')
-  const source = ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest, true)
+  // Язык парсер узнаёт по расширению: в `.tsx` и `.js` ждёт JSX, в `.ts` — приведения `<T>value`.
+  const source = ts.createSourceFile(parseAs, code, ts.ScriptTarget.Latest, true)
 
   const literal = node => node && ts.isStringLiteralLike(node) && !ts.isTemplateExpression(node)
     ? node.text
@@ -248,10 +250,17 @@ async function extractFromVue(code, fileName, acc) {
   const { descriptor } = parse(code, { filename: fileName })
 
   for (const block of [descriptor.script, descriptor.scriptSetup]) {
-    if (block) await extractFromScript(block.content, fileName, acc)
+    if (block) await extractFromScript(block.content, fileName, acc, `${fileName}.${block.lang ?? 'js'}`)
   }
 
-  if (!descriptor.template) return
+  const { template } = descriptor
+  if (!template) return
+
+  const foreign = ['src', 'lang'].find(name => template[name] && template[name] !== 'html')
+  if (foreign) {
+    acc.dynamic.push(`${fileName}: <template ${foreign}="${template[foreign]}"> is not read`)
+    return
+  }
 
   // Выражения шаблона — те же вызовы, только строками; прогоняем тем же разбором.
   const expressions = []
@@ -284,7 +293,7 @@ async function extractFromVue(code, fileName, acc) {
       if (typeof child === 'object') collect(child)
     }
   }
-  collect(descriptor.template.ast)
+  collect(template.ast)
 
   for (const expression of expressions) {
     await extractFromScript(`(${expression})`, fileName, acc)
@@ -306,7 +315,7 @@ export async function extractUsedKeys(dirs) {
   for (const dir of dirs) {
     for (const file of walk(dir)) {
       const ext = extname(file)
-      if (!['.vue', '.ts', '.mts', '.js', '.mjs'].includes(ext)) continue
+      if (!SOURCE_FILES.has(ext)) continue
 
       const code = readFileSync(file, 'utf8')
       const acc = { keys: new Set(), subtrees: new Set(), prefixes: new Set(), dynamic: [] }
@@ -344,7 +353,10 @@ function parseArgs(argv) {
     if (arg.startsWith('--source=')) { sources.push(arg.slice('--source='.length)); continue }
     if (arg === '--allow' && argv[i + 1]) { allow.add(argv[++i]); continue }
     if (arg.startsWith('--allow=')) { allow.add(arg.slice('--allow='.length)); continue }
-    if (!arg.startsWith('--')) positional.push(arg)
+    if (arg === '--strict') continue
+    // Молча пропущенный флаг — это зелёный шаг CI, который ничего не проверил.
+    if (arg.startsWith('--')) throw new Error(`Unknown option or missing value: ${arg}`)
+    positional.push(arg)
   }
 
   return { messagesDir: positional[0], sources, allow, strict: argv.includes('--strict') }

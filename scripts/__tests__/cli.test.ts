@@ -78,6 +78,27 @@ describe('CLI через симлинк, как его ставит npm', () => 
     expect(status).toBe(0)
   })
 
+  it.each([
+    ['опечатка', ['--sorce', 'src']],
+    ['нет значения', ['--source']],
+  ])('check-messages не принимает молча то, чего не понял: %s', (_, args) => {
+    const cwd = project({ 'locales/en.json': { a: 'x' }, 'src/a.ts': `t('missing')` })
+
+    const { status, stderr } = run('fint-i18n-check-messages', cwd, 'locales', ...args)
+
+    expect(stderr).toContain(args[0])
+    expect(status).toBe(1)
+  })
+
+  it('codemod-plurals сохраняет отступ табами', () => {
+    const cwd = project({ 'locales/en/common.json': '{\n\t"files": "one:{n} file | other:{n} files"\n}\n' })
+
+    run('fint-i18n-codemod-plurals', cwd, 'locales', '--write')
+
+    expect(readFileSync(join(cwd, 'locales/en/common.json'), 'utf8'))
+      .toBe('{\n\t"files": {\n\t\t"one": "{n} file",\n\t\t"other": "{n} files"\n\t}\n}\n')
+  })
+
   it('codemod-plurals переписывает словарь', () => {
     const cwd = project({ 'locales/en/common.json': { files: 'one:{n} file | other:{n} files' } })
 

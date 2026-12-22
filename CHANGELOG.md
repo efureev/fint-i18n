@@ -31,6 +31,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **`PersistencePlugin` restores a regional locale as it was saved.** With loaders
   for `en`, a stored `en-GB` came back as `en` after a reload and dates changed
   their format. `allowedLocales` still narrows the choice literally.
+- **`fint-i18n-check-messages` rejects options it does not know.** A misspelt
+  `--source` used to be skipped, the code was never checked, and the exit code
+  was `0`.
 - **`unloadUnusedBlocks` frees blocks of one subtree together.** A dictionary does
   not remember which loader brought a key, so while a parent or a nested block is
   in use, the shared subtree stays in memory. Unrelated blocks are still freed
@@ -83,7 +86,10 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `widgets.json` stood next to the folder. A missing directory, a broken
   dictionary or an absent parser is now reported in one line instead of a stack.
   Parsers are looked up in the project first, so a linked package finds them, and
-  a long report is no longer cut short in a pipe.
+  a long report is no longer cut short in a pipe. `.tsx`, `.jsx`, `.cts` and `.cjs`
+  files and `<script lang="tsx">` are read too; a `<template>` in Pug or in an
+  external file is named in the report instead of being skipped or crashing the tool.
+- **`fint-i18n-codemod-plurals` replaced tabs with a single space.**
 - **`unloadUnusedBlocks` lost translations that were still on screen.** Unmounting
   the consumer of `pages` wiped `pages.articles` from under a mounted component;
   a block served by its parent's loader was never freed, or came back empty; a
