@@ -169,6 +169,7 @@ export class HookManager {
         const result = queue[i](currentArg)
         if (result instanceof Promise) {
           console.warn(`[fint-i18n] Sync hook "${name}" received a promise from handler. This will be ignored in sync execution.`)
+          result.catch(error => logHookError(name, error))
         }
         else if (result !== undefined) {
           currentArg = result

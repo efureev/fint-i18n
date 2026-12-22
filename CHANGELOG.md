@@ -87,6 +87,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   after another, with an `onError` for each.
 - **A block registered at the very end of a locale switch stayed in the previous
   language**: there was a gap between the end of loading and the switch.
+- **An `async` subscriber of a synchronous hook that rejected** became an unhandled
+  rejection, which terminates a Node process.
 - **`BridgePlugin` showed the English fallback although `vue-i18n` had the key in
   the current language.** A fallback found by `fint-i18n` now gives way to it.
 - **Types did not resolve under `moduleResolution: NodeNext`.** The declarations

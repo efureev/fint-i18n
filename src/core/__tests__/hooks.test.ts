@@ -221,3 +221,24 @@ describe('unsubscribing twice', () => {
     expect(shared).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('async-подписчик синхронного хука', () => {
+  it('его отказ уходит в консоль, а не в unhandledRejection', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const failure = new Error('subscriber')
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.hooks.on('onLocaleChange', async () => { throw failure })
+
+    await i18n.setLocale('ru')
+    await new Promise(resolve => setTimeout(resolve))
+
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(error).toHaveBeenCalledWith('[fint-i18n] Error in onLocaleChange hook:', failure)
+    process.off('unhandledRejection', unhandled)
+    warn.mockRestore()
+    error.mockRestore()
+  })
+})
