@@ -79,6 +79,8 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   one tab were enough; windows sharing a process never stopped.
   `PersistencePlugin` no longer writes back a locale it has just received from
   another tab.
+- **`BridgePlugin` did not accept the result of `createI18n()` written inline**,
+  the way the documentation shows it: the types did not match.
 - **`BridgePlugin` showed the English fallback although `vue-i18n` had the key in
   the current language.** A fallback found by `fint-i18n` now gives way to it.
 - **Types did not resolve under `moduleResolution: NodeNext`.** The declarations

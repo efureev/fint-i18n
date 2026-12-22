@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { nextTick, reactive, ref } from 'vue'
+import { nextTick, reactive, ref, type Ref, type WritableComputedRef } from 'vue'
 import { createFintI18n } from '../../core/instance'
-import { BridgePlugin } from '../../plugins/bridge'
+import { BridgePlugin, type BridgeOptions } from '../../plugins/bridge'
 import { PersistencePlugin } from '../../plugins/persistence'
 
 describe('BridgePlugin', () => {
@@ -203,5 +203,25 @@ describe('BridgePlugin: запасной перевод fint-i18n и vue-i18n', 
 
   it('без te() верит ответу t()', () => {
     expect(setup({ te: false }).i18n.t('a.vue')).toBe('vue ru')
+  })
+})
+
+describe('типы моста', () => {
+  it('принимают te(), чья локаль сужена до ключей messages, — так её объявляет vue-i18n', () => {
+    const target = {
+      locale: ref('en'),
+      t: (key: string) => key,
+      te: (key: string, locale?: 'en' | 'ru') => key === 'a' && locale === 'ru',
+    }
+    const options: BridgeOptions = { i18n: { global: target } }
+
+    expect(createFintI18n({ locale: 'en', plugins: [new BridgePlugin(options)] }).t('a')).toBe('a')
+  })
+
+  it('принимают локаль, которую vue-i18n выводит из messages: Record<string, any>', () => {
+    const locale = ref('ru') as unknown as WritableComputedRef<string | Ref<string>>
+    const options: BridgeOptions = { i18n: { locale, t: (key: string) => key } }
+
+    expect(createFintI18n({ locale: 'en', plugins: [new BridgePlugin(options)] }).locale.value).toBe('ru')
   })
 })

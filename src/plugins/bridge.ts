@@ -6,12 +6,19 @@ import { PluginSubscriptions } from './subscriptions'
 /**
  * Минимальный структурный контракт vue-i18n:
  * composer (locale — Ref) либо legacy-инстанс (locale — строка).
+ *
+ * `any` здесь не небрежность: локаль у vue-i18n сужена до ключей `messages`, а
+ * при `messages: Record<string, any>` сверка его типов с точной сигнатурой
+ * упирается в предел глубины, и пример из документации не компилируется.
  */
 export interface BridgeI18nTarget {
-  locale: Ref<Locale> | Locale
+  locale: Ref<any> | Locale
   t: (key: string, params?: Record<string, any>) => string
-  /** Без него перевод на текущем языке не отличить от запасного — тогда верим `t()`. */
-  te?: (key: string, locale?: Locale) => boolean
+  /**
+   * `(key, locale) => boolean`. Без него перевод на текущем языке не отличить от
+   * запасного — тогда верим `t()`.
+   */
+  te?: any
 }
 
 export interface BridgeOptions {
@@ -63,7 +70,7 @@ export class BridgePlugin implements FintI18nPlugin {
 
     // `t()` у vue-i18n молча отдаёт и перевод из своей запасной локали.
     const speaksCurrent = (key: string) =>
-      !target.te || tagChain(fintI18n.locale.value).some(tag => target.te!(key, tag))
+      !target.te || tagChain(fintI18n.locale.value).some(tag => target.te(key, tag))
 
     this.subscriptions.add(
       fintI18n,
