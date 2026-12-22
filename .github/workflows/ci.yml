@@ -48,11 +48,12 @@ jobs:
 
       - name: Upload test results to Codecov
         if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           report_type: test_results
           files: ./junit-report.xml
+          disable_search: true
           name: fint-i18n-package-test-results
 
       - name: Upload coverage to Codecov
@@ -60,6 +61,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage/package/lcov.info
+          disable_search: true
           flags: package
           name: fint-i18n-package
 
@@ -71,6 +73,7 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage/playground/lcov.info
+          disable_search: true
           flags: playground
           name: fint-i18n-playground
 
