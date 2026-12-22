@@ -10,10 +10,8 @@ describe('Vue Plugin', () => {
     const i18n = createFintI18n({ locale: 'en' })
     
     installI18n(app, i18n)
-    
-    // Check if provided
-    // We can't easily check app._context.provides directly in a clean way,
-    // but we can check globalProperties (registered by default).
+
+    expect(app.runWithContext(() => useFintI18n())).toBe(i18n)
   })
 
   it('should set global properties by default', () => {

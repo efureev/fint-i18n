@@ -94,8 +94,11 @@ describe('PersistencePlugin: stored locale validation', () => {
   it('negotiates a stored regional locale down to its base language', () => {
     const i18n = createFintI18n({
       locale: 'en',
-      loaders: { en: { a: async () => ({}) }, ru: { a: async () => ({}) } },
-      plugins: [new PersistencePlugin({ storage: makeStorage('ru-RU'), syncTabs: false })],
+      plugins: [new PersistencePlugin({
+        storage: makeStorage('ru-RU'),
+        syncTabs: false,
+        allowedLocales: ['en', 'ru'],
+      })],
     })
 
     expect(i18n.locale.value).toBe('ru')
