@@ -54,37 +54,40 @@ export async function render(url: string, acceptLanguage = ''): Promise<RenderRe
   // чужую локаль.
   const { i18n, stats } = createI18n(locale)
 
-  const renderedAt = new Date().toISOString()
-  const context: AppContext = {
-    stats,
-    serverCalls: stats.calls,
-    hydrated: hydrate,
-    renderedAt,
-    localeSource,
-    acceptLanguage,
+  try {
+    const renderedAt = new Date().toISOString()
+    const context: AppContext = {
+      stats,
+      serverCalls: stats.calls,
+      hydrated: hydrate,
+      renderedAt,
+      localeSource,
+      acceptLanguage,
+    }
+
+    const app = createSSRApp(App)
+    installI18n(app, i18n)
+    app.provide(APP_CONTEXT, context)
+
+    // `renderToString` дожидается `useI18nScope`, поэтому к моменту снятия
+    // снимка загружено всё, что отрисовала страница.
+    const html = await renderToString(app)
+
+    const state = getSSRState(i18n, { locales: [locale] })
+    const payload = serialize({
+      i18n: state,
+      // Локаль едет в снимке: вывести её на клиенте больше неоткуда — при выборе
+      // из `Accept-Language` заголовок браузерному JS недоступен, а
+      // `navigator.languages` заголовку не тождествен. Разойдись они — получили
+      // бы расхождение гидрации.
+      app: { renderedAt, hydrated: hydrate, serverCalls: [...stats.calls], locale, localeSource, acceptLanguage },
+    })
+
+    return { html, payload, locale, hydrate, localeSource }
   }
-
-  const app = createSSRApp(App)
-  installI18n(app, i18n)
-  app.provide(APP_CONTEXT, context)
-
-  // `renderToString` дожидается `useI18nScope`, поэтому к моменту снятия
-  // снимка загружено всё, что отрисовала страница.
-  const html = await renderToString(app)
-
-  const state = getSSRState(i18n, { locales: [locale] })
-  const payload = serialize({
-    i18n: state,
-    // Локаль едет в снимке: вывести её на клиенте больше неоткуда — при выборе
-    // из `Accept-Language` заголовок браузерному JS недоступен, а
-    // `navigator.languages` заголовку не тождествен. Разойдись они — получили
-    // бы расхождение гидрации.
-    app: { renderedAt, hydrated: hydrate, serverCalls: [...stats.calls], locale, localeSource, acceptLanguage },
-  })
-
-  // Per-request инстанс отпускается: словари, кэши и подписки освобождаются.
-  // Снимок снят раньше и на инстанс уже не смотрит.
-  i18n.dispose()
-
-  return { html, payload, locale, hydrate, localeSource }
+  finally {
+    // Per-request инстанс отпускается, в том числе когда рендер бросил: словари,
+    // кэши и подписки освобождаются. Снимок снят раньше и на инстанс не смотрит.
+    i18n.dispose()
+  }
 }

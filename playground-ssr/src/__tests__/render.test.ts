@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { h, Suspense } from 'vue'
+import { describe, expect, it, vi } from 'vitest'
 import { hydrate } from '@feugene/fint-i18n/core'
+import { installI18n } from '@feugene/fint-i18n/vue'
+import { APP_CONTEXT } from '../context'
+import Page from '../Page.vue'
 import { render } from '../entry-server'
 import { createI18n } from '../i18n'
 
@@ -218,5 +223,40 @@ describe('SSR playground: client hydration', () => {
     for (const [n, expected] of [[0, 'корзина пуста'], [1, '1 товар'], [3, '3 товара'], [5, '5 товаров']] as const) {
       expect(i18n.t('cart.items', { n })).toBe(expected)
     }
+  })
+})
+
+describe('SSR playground: language switch', () => {
+  it('the button leads there and back again', async () => {
+    const { i18n, stats } = createI18n('ru')
+    const context = {
+      stats,
+      serverCalls: [],
+      hydrated: true,
+      renderedAt: '2026-01-01T00:00:00.000Z',
+      localeSource: 'query' as const,
+      acceptLanguage: '',
+    }
+    const wrapper = mount(() => h(Suspense, null, { default: () => h(Page) }), {
+      global: {
+        plugins: [{ install: app => installI18n(app, i18n) }],
+        provide: { [APP_CONTEXT as symbol]: context },
+      },
+    })
+    const press = async () => {
+      await vi.dynamicImportSettled()
+      await flushPromises()
+      await wrapper.get('header button').trigger('click')
+      await vi.dynamicImportSettled()
+      await flushPromises()
+    }
+
+    await press()
+    expect(wrapper.get('h1').text()).toBe('SSR playground')
+    expect(wrapper.get('header a').attributes('href')).toBe('?locale=ru')
+
+    await press()
+    expect(wrapper.get('h1').text()).toBe('SSR-витрина')
+    wrapper.unmount()
   })
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useFintI18n, useI18nScope } from '@feugene/fint-i18n/vue'
 import FormatDemo from './components/FormatDemo.vue'
 import LazyBlockDemo from './components/LazyBlockDemo.vue'
@@ -12,7 +13,7 @@ await useI18nScope(['common', 'cart', 'stats'])
 
 const { t, locale, setLocale } = useFintI18n()
 
-const other = locale.value === 'ru' ? 'en' : 'ru'
+const other = computed(() => locale.value === 'ru' ? 'en' : 'ru')
 </script>
 
 <template>

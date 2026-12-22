@@ -65,7 +65,7 @@ Two choices matter here:
 ```
 server.mjs            node:http + Vite middleware (dev) or built output (--prod)
 index.html            placeholders for the markup and the payload
-src/entry-server.ts   render(url) → { html, payload }; escapes `<` in the payload
+src/entry-server.ts   render(url, acceptLanguage) → { html, payload, … }; escapes `<` in the payload
 src/entry-client.ts   hydrate() before mount
 src/i18n/index.ts     per-request instance factory with the loader counter
 src/components/LazyBlockDemo.vue    the toggle; the async chunk lives behind v-if

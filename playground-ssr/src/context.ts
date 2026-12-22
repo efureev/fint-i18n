@@ -1,6 +1,9 @@
 import type { InjectionKey } from 'vue'
 import type { LoaderStats } from './i18n'
 
+/** Откуда взялась локаль: явный `?locale=`, `Accept-Language` или умолчание. */
+export type LocaleSource = 'query' | 'header' | 'default'
+
 /**
  * Всё, что витрине нужно знать о том, как её отрисовали. Живёт отдельно от
  * снимка i18n: тот описывает только сообщения и блоки.
@@ -9,9 +12,6 @@ import type { LoaderStats } from './i18n'
  * отрисовали бы разное. Размер снимка и его состав становятся известны уже
  * после рендера, поэтому панель читает их из `window.__STATE__` в `onMounted`.
  */
-/** Откуда взялась локаль: явный `?locale=`, `Accept-Language` или умолчание. */
-export type LocaleSource = 'query' | 'header' | 'default'
-
 export interface AppContext {
   /** Счётчик вызовов лоадеров текущего инстанса. */
   stats: LoaderStats
