@@ -995,7 +995,7 @@
     tinyglobby "^0.2.15"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/utils@8.59.1", "@typescript-eslint/utils@^8.58.0", "@typescript-eslint/utils@^8.58.1", "@typescript-eslint/utils@^8.58.2":
+"@typescript-eslint/utils@8.59.1", "@typescript-eslint/utils@^8.58.0", "@typescript-eslint/utils@^8.58.2":
   version "8.59.1"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/utils/-/utils-8.59.1.tgz#cf6204d69701bbbc5b150f98c18aeef0a42c10bd"
   integrity sha512-3pIeoXhCeYH9FSCBI8P3iNwJlGuzPlYKkTlen2O9T1DSeeg8UG8jstq6BLk+Mda0qup7mgk4z4XL4OzRaxZ8LA==
@@ -1048,18 +1048,6 @@
   version "66.6.8"
   resolved "https://registry.yarnpkg.com/@unocss/core/-/core-66.6.8.tgz#4d0a6e7027bb7b60bdfda30460f979f11fed4fa7"
   integrity sha512-P9IlQfgms+8/nka7fBhiiWU4SPwrTNKbTdK0z1SLnttXMHHjsB2zpG+Vi1JQDpICfY9Y1/2pWtguPE+zeOVu9Q==
-
-"@unocss/eslint-plugin@^66.6.8":
-  version "66.6.8"
-  resolved "https://registry.yarnpkg.com/@unocss/eslint-plugin/-/eslint-plugin-66.6.8.tgz#95b9a0ff67caa55e1fbdbb4c99060080b396fd28"
-  integrity sha512-w51M8EwQZL7klOX+ZYS2zxxrj4AjfAtVenSCk+fXE+fSkC8aKNCpQpsV61Af/r9rIAy8GnbBL+QkcTOqkoKLrQ==
-  dependencies:
-    "@typescript-eslint/utils" "^8.58.1"
-    "@unocss/config" "66.6.8"
-    "@unocss/core" "66.6.8"
-    "@unocss/rule-utils" "66.6.8"
-    magic-string "^0.30.21"
-    synckit "^0.11.12"
 
 "@unocss/extractor-arbitrary-variants@66.6.8":
   version "66.6.8"

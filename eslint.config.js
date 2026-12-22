@@ -21,16 +21,10 @@ export default antfu(
     },
     jsonc: false,
     yaml: false,
-    unocss: false,
     // Formatting is handled by IDE/tools.
     stylistic: false,
   },
   {
-    settings: {
-      unocss: {
-        configPath: './playground/uno.config.ts',
-      },
-    },
     rules: {
       // Keep dev UX sane; sorting can be handled by IDE.
       'perfectionist/sort-imports': 'off',
@@ -74,9 +68,6 @@ export default antfu(
 
       // Keep, but don't block.
       'unused-imports/no-unused-imports': 'warn',
-
-      // UnoCSS ordering is nice-to-have, but should not block.
-      'unocss/order': 'off',
     },
     languageOptions: {
       sourceType: 'module',
