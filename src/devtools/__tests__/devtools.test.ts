@@ -297,6 +297,21 @@ describe('createDevtools: мост в window', () => {
     await expect(bridge()!.waitFor('common', 'en')).resolves.toBeUndefined()
   })
 
+  it('waitFor узнаёт блок, который привёз лоадер предка', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [devtools],
+      loaders: { en: { pages: async () => ({ articles: { title: 'A' } }) } },
+    })
+
+    const waiting = bridge()!.waitFor('pages.articles', 'en', { timeout: 100 })
+    await i18n.loadBlock('pages.articles')
+
+    await expect(waiting).resolves.toBeUndefined()
+    await expect(bridge()!.waitFor('pages.articles', undefined, { timeout: 100 })).resolves.toBeUndefined()
+  })
+
   it('два инстанса не видят состояние друг друга, а после dispose реестр их не держит', async () => {
     const first = createDevtools()
     const second = createDevtools(undefined, { name: 'second' })

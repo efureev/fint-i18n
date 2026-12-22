@@ -79,6 +79,9 @@ export async function mountOverlay(devtools: FintI18nDevtools, options: OverlayO
     const combo = parseHotkey(options.hotkey ?? DEFAULT_HOTKEY)
 
     onKeydown = (event: KeyboardEvent) => {
+      // Автозаполнение в Chrome шлёт `keydown` без `key` и `code`.
+      if (!event.key) return
+
       // `key` зависит от раскладки, а с Alt на macOS и вовсе приходит `Dead` или
       // `ˆ` вместо `i` — тогда буква берётся с физической клавиши. Но не когда
       // раскладка латинская: в Dvorak на `KeyI` стоит другая буква.

@@ -219,6 +219,31 @@ describe('панель: перетаскивание', () => {
     unmount()
   })
 
+  it('прерванный жест заканчивается: панель не ездит за указателем', async () => {
+    const { storage } = fakeStorage()
+    const { unmount } = await mountPanel(storage)
+
+    pointer('pointerdown', 20, 20, el('.head'))
+    pointer('pointermove', 320, 280, window)
+    pointer('pointercancel', 320, 280, window)
+    pointer('pointermove', 420, 380, window)
+
+    expect(el('.root').style.left).toBe('300px')
+    unmount()
+  })
+
+  it.each(['.head', '.grip'])('правая кнопка мыши жест не начинает: %s', async (handle) => {
+    const { storage, spies } = fakeStorage()
+    const { unmount } = await mountPanel(storage)
+
+    el(handle).dispatchEvent(new PointerEvent('pointerdown', { button: 2, clientX: 20, clientY: 20, bubbles: true }))
+    pointer('pointermove', 320, 280, window)
+    pointer('pointerup', 320, 280, window)
+
+    expect(spies.setItem).not.toHaveBeenCalled()
+    unmount()
+  })
+
   it('не выпускает панель за пределы окна', async () => {
     const { storage } = fakeStorage()
     const { unmount } = await mountPanel(storage)
@@ -319,6 +344,20 @@ describe('панель: восстановление, край и сброс', (
 })
 
 describe('панель: растягивание', () => {
+  it('прерванный жест заканчивается', async () => {
+    const { storage } = fakeStorage()
+    const { unmount } = await mountPanel(storage)
+
+    pointer('pointerdown', 400, 300, el('.grip'))
+    pointer('pointermove', 500, 400, window)
+    pointer('pointercancel', 500, 400, window)
+    const { width } = el('.panel').style
+    pointer('pointermove', 600, 500, window)
+
+    expect(el('.panel').style.width).toBe(width)
+    unmount()
+  })
+
   /** В этом окружении измерения нет, поэтому размер читается из инлайна. */
   function stub(panel: HTMLElement, w: number, h: number) {
     panel.style.width = `${w}px`

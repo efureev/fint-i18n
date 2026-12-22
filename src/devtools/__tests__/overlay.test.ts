@@ -390,3 +390,174 @@ describe('оверлей', () => {
     globalThis.document = original
   })
 })
+
+describe('оверлей: то, ради чего панель держат открытой', () => {
+  const shadow = () => document.getElementById(HOST_ID)!.shadowRoot!
+  const cell = () => shadow().querySelector<HTMLInputElement>('input.edit')!
+  const macrotask = () => new Promise(resolve => setTimeout(resolve))
+
+  async function openDictionary(devtools: ReturnType<typeof createDevtools>) {
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en', storage: false })
+    await settle()
+    clickButton(button => button.textContent.trim().startsWith('dictionary'))
+    await settle()
+    return unmount
+  }
+
+  it('свёрнутый значок следит за локалью и числом упавших блоков', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [devtools],
+      loaders: { en: { auth: async () => { throw new Error('offline') } }, ru: {} },
+    })
+    i18n.hooks.on('onError', () => {})
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en', collapsed: true })
+    const badge = () => [...shadow().querySelectorAll('.badge > *')].map(node => node.textContent)
+
+    await settle()
+    expect(badge()).toEqual(['i18n', 'en'])
+
+    await i18n.loadBlock('auth').catch(() => {})
+    await i18n.setLocale('ru')
+    await settle()
+    expect(badge()).toEqual(['i18n', 'ru', '1'])
+
+    unmount()
+  })
+
+  it('вкладка, которую ещё не считали, не выдаёт это за ноль', async () => {
+    const devtools = createDevtools()
+    createFintI18n({ locale: 'en', plugins: [devtools] }).mergeMessages('en', 'common', { hello: 'Hello' })
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en', storage: false })
+    const count = (name: string) => [...shadow().querySelectorAll('button')]
+      .find(button => button.textContent.trim().startsWith(name))!.querySelector('sup')?.textContent
+    await settle()
+
+    expect([count('missing'), count('dictionary'), count('metrics')]).toEqual(['0', undefined, undefined])
+
+    clickButton(button => button.textContent.trim().startsWith('dictionary'))
+    await settle()
+    expect(count('dictionary')).toBe('1')
+    unmount()
+  })
+
+  it('событие ленты не стирает набираемое в ячейке', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools], loaders: { en: { a: async () => ({ z: 'z' }) } } })
+    i18n.mergeMessages('en', 'common', { hello: 'Hello' })
+    const unmount = await openDictionary(devtools)
+    const row = () => [...shadow().querySelectorAll('tr')].find(tr => tr.textContent.includes('common.hello'))!
+
+    const input = row().querySelector('input')!
+    input.value = 'Hello wor'
+    input.dispatchEvent(new Event('input'))
+    await i18n.loadBlock('a')
+    await settle()
+
+    expect(shadow().textContent).toContain('a.z')
+    expect(row().querySelector('input')!.value).toBe('Hello wor')
+    unmount()
+  })
+
+  it('после Enter фокус остаётся в ячейке', async () => {
+    const devtools = createDevtools()
+    createFintI18n({ locale: 'en', plugins: [devtools] }).mergeMessages('en', 'common', { hello: 'Hello' })
+    const unmount = await openDictionary(devtools)
+
+    cell().focus()
+    cell().value = 'Bye'
+    cell().dispatchEvent(new Event('change'))
+    await settle()
+
+    expect(shadow().activeElement).toBe(cell())
+    expect(cell().value).toBe('Bye')
+    unmount()
+  })
+
+  it('ячейка показывает правку, пришедшую не из неё', async () => {
+    const devtools = createDevtools()
+    const i18n = createFintI18n({ locale: 'en', plugins: [devtools] })
+    i18n.mergeMessages('en', 'common', { hello: 'Hello' })
+    const unmount = await openDictionary(devtools)
+
+    cell().value = 'typed'
+    cell().dispatchEvent(new Event('change'))
+    await settle()
+    i18n.mergeMessages('en', 'common', { hello: 'merged' })
+    await settle()
+
+    expect(cell().value).toBe('merged')
+    unmount()
+  })
+
+  it.each([
+    ['отказ', { ok: false, error: 'refused' }, 'refused'],
+    ['успех', { ok: true, written: ['en/common.json'] }, 'wrote 1 file'],
+  ])('итог записи на диск виден во вкладке словаря — %s', async (_, answer, message) => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) =>
+      new Response(JSON.stringify(init?.method === 'POST' ? answer : { ok: true }))))
+
+    try {
+      const devtools = createDevtools()
+      createFintI18n({ locale: 'en', plugins: [devtools] }).mergeMessages('en', 'common', { hello: 'Hello' })
+      const unmount = await openDictionary(devtools)
+      await macrotask()
+
+      cell().value = 'Bye'
+      cell().dispatchEvent(new Event('change'))
+      await macrotask()
+
+      expect(shadow().querySelector('.body')!.textContent).toContain(message)
+      unmount()
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('отказ действия из панели не становится unhandledRejection', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+
+    let offline = false
+    const devtools = createDevtools()
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [devtools],
+      loaders: { en: { auth: async () => {
+        if (offline) throw new Error('offline')
+        return { login: 'Sign in' }
+      } } },
+    })
+    i18n.hooks.on('onError', () => {})
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en' })
+    await i18n.loadBlock('auth')
+    await settle()
+
+    offline = true
+    clickButton(button => button.title === 'Reload')
+    await macrotask()
+    await settle()
+
+    expect(shadowText()).toContain('offline')
+    expect(unhandled).not.toHaveBeenCalled()
+
+    process.off('unhandledRejection', unhandled)
+    unmount()
+  })
+
+  it('автозаполнение Chrome шлёт keydown без key — хоткей это переживает', async () => {
+    const thrown = vi.fn((event: ErrorEvent) => event.preventDefault())
+    window.addEventListener('error', thrown)
+    const devtools = createDevtools()
+    createFintI18n({ locale: 'en', plugins: [devtools] })
+    const unmount = await mountDevtoolsOverlay(devtools, { locale: 'en' })
+
+    window.dispatchEvent(new Event('keydown'))
+
+    expect(thrown).not.toHaveBeenCalled()
+    window.removeEventListener('error', thrown)
+    unmount()
+  })
+})

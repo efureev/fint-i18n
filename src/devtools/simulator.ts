@@ -85,7 +85,7 @@ export function createSimulator(instance: FintI18n): DevtoolsSimulator {
 
       const map = readLoaderMap(instance)
       if (!map) {
-        console.warn('[fint-i18n] devtools cannot read the loader registry; simulation is limited to blocks loaded later')
+        console.warn('[fint-i18n] devtools cannot read the loader registry; the simulation will not affect anything')
         return
       }
 

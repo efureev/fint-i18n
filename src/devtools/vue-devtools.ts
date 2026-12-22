@@ -68,13 +68,13 @@ export async function connectVueDevtools(app: App, devtools: FintI18nDevtools): 
       api.on.getInspectorTree((payload: any) => {
         if (payload.inspectorId !== INSPECTOR_ID) return
 
-        payload.rootNodes = buildTree(devtools, payload.filter ?? '')
+        payload.rootNodes = whileAttached(() => buildTree(devtools, payload.filter ?? ''), [])
       })
 
       api.on.getInspectorState((payload: any) => {
         if (payload.inspectorId !== INSPECTOR_ID) return
 
-        payload.state = buildState(devtools, payload.nodeId)
+        payload.state = whileAttached(() => buildState(devtools, payload.nodeId), {})
       })
 
       api.on.editInspectorState((payload: any) => {
@@ -83,7 +83,11 @@ export async function connectVueDevtools(app: App, devtools: FintI18nDevtools): 
         const parsed = parseKeyNode(payload.nodeId)
         if (!parsed) return
 
-        devtools.actions.patchMessage(parsed.locale, parsed.key, String(payload.state.value))
+        // Узел один на локаль, а полей в нём по числу локалей: какое изменили,
+        // говорит `path`.
+        const locale = payload.path?.[0] ?? parsed.locale
+
+        devtools.actions.patchMessage(locale, parsed.key, String(payload.state.value))
         api.sendInspectorState(INSPECTOR_ID)
       })
 
@@ -119,6 +123,16 @@ export async function connectVueDevtools(app: App, devtools: FintI18nDevtools): 
   )
 
   return true
+}
+
+/** Расширение спрашивает и после `dispose()`, когда снимать уже нечего. */
+function whileAttached<T>(read: () => T, fallback: T): T {
+  try {
+    return read()
+  }
+  catch {
+    return fallback
+  }
 }
 
 function matches(value: string, filter: string): boolean {

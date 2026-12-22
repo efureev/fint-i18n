@@ -1,3 +1,4 @@
+import type { FintI18n } from '../core'
 import type { DevtoolsEvent, DevtoolsSnapshot, FintI18nDevtools } from './types'
 
 export const BRIDGE_KEY = '__FINT_I18N_DEVTOOLS__'
@@ -5,6 +6,7 @@ export const BRIDGE_KEY = '__FINT_I18N_DEVTOOLS__'
 interface BridgeEntry {
   name: string
   ref: WeakRef<FintI18nDevtools>
+  instance: WeakRef<FintI18n>
 }
 
 export interface DevtoolsBridge {
@@ -34,12 +36,14 @@ function prune(entries: BridgeEntry[]): void {
 }
 
 /** Без имени — последний подключённый: после HMR это и есть текущий. */
-function resolve(entries: BridgeEntry[], name?: string): FintI18nDevtools | null {
+function find(entries: BridgeEntry[], name?: string): BridgeEntry | undefined {
   prune(entries)
 
-  const entry = entries.findLast(({ name: own }) => name === undefined || own === name)
+  return entries.findLast(({ name: own }) => name === undefined || own === name)
+}
 
-  return entry?.ref.deref() ?? null
+function resolve(entries: BridgeEntry[], name?: string): FintI18nDevtools | null {
+  return find(entries, name)?.ref.deref() ?? null
 }
 
 function createBridge(version: string): BridgeInternals {
@@ -63,14 +67,19 @@ function createBridge(version: string): BridgeInternals {
     },
 
     waitFor(block, locale, options = {}) {
-      const devtools = resolve(entries, options.name)
-      if (!devtools) return Promise.reject(new Error(`[fint-i18n] devtools instance not found`))
+      const entry = find(entries, options.name)
+      const devtools = entry?.ref.deref()
+      if (!entry || !devtools) return Promise.reject(new Error(`[fint-i18n] devtools instance not found`))
 
-      const loaded = devtools.snapshot().loadedBlocks
-      const already = locale
-        ? loaded[locale]?.includes(block)
-        : Object.values(loaded).some(names => names.includes(block))
-      if (already) return Promise.resolve()
+      // Спрашивается сам инстанс, а не список загруженного: `pages.articles` мог
+      // приехать с лоадером `pages`, и отмечен тогда только `pages`.
+      const isLoaded = () => {
+        const i18n = entry.instance.deref()
+        if (!i18n) return false
+
+        return (locale ? [locale] : Object.keys(i18n.getLoadedBlocks())).some(name => i18n.isBlockLoaded(block, name))
+      }
+      if (isLoaded()) return Promise.resolve()
 
       const timeout = options.timeout ?? DEFAULT_TIMEOUT
 
@@ -83,11 +92,7 @@ function createBridge(version: string): BridgeInternals {
         }, timeout)
 
         stop = devtools.subscribe((event) => {
-          if (event.type !== 'blockLoadEnd') return
-
-          const payload = event.payload as { block: string, locale: string }
-          if (payload.block !== block) return
-          if (locale !== undefined && payload.locale !== locale) return
+          if (event.type !== 'blockLoadEnd' || !isLoaded()) return
 
           clearTimeout(timer)
           stop?.()
@@ -108,6 +113,7 @@ function createBridge(version: string): BridgeInternals {
 export function publishToBridge(
   name: string,
   devtools: FintI18nDevtools,
+  instance: FintI18n,
   version: string,
 ): () => void {
   if (typeof window === 'undefined') return () => {}
@@ -116,7 +122,7 @@ export function publishToBridge(
   const bridge = host[BRIDGE_KEY] ?? createBridge(version)
   host[BRIDGE_KEY] = bridge
 
-  const entry: BridgeEntry = { name, ref: new WeakRef(devtools) }
+  const entry: BridgeEntry = { name, ref: new WeakRef(devtools), instance: new WeakRef(instance) }
   bridge.entries.push(entry)
 
   return () => {

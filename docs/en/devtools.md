@@ -411,7 +411,8 @@ await __FINT_I18N_DEVTOOLS__.waitFor('auth', 'ru')
 
 `waitFor(block, locale?, { name?, timeout? })` is what the bridge is for in
 tests: wait for a block to load rather than for text on screen. An
-already-loaded block resolves immediately; the promise rejects once `timeout`
+already-loaded block resolves immediately, and so does a block that arrived with
+its parent's loader; the promise rejects once `timeout`
 (5000 ms by default) has passed.
 
 ## What devtools cannot see

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch, type DirectiveBinding } from 'vue'
 import {
   anchorFrom,
   clampPosition,
@@ -32,6 +32,14 @@ const props = defineProps<{
 
 /** Подписи панели, а не приложения: инстанс у них разный и намеренно. */
 const t = props.i18n.t
+
+/**
+ * Значение ячейки словаря. Не `:value`: его Vue переписывает на каждой
+ * перерисовке, то есть на каждом событии ленты, и стирал бы набираемое.
+ */
+function vFill(input: HTMLInputElement, { value, oldValue }: DirectiveBinding<string>) {
+  if (value !== oldValue) input.value = value
+}
 
 const TABS = ['locales', 'blocks', 'dictionary', 'missing', 'events', 'metrics', 'caches'] as const
 type Tab = typeof TABS[number]
@@ -114,6 +122,13 @@ function applyAnchor(anchor: Anchor) {
   place(x, y)
 }
 
+/** Прерванный системой жест приходит как `pointercancel`, и `pointerup` за ним не следует. */
+function track(method: 'addEventListener' | 'removeEventListener', move: (event: PointerEvent) => void, end: () => void) {
+  window[method]('pointermove', move as EventListener)
+  window[method]('pointerup', end)
+  window[method]('pointercancel', end)
+}
+
 let dragging: { pointerX: number, pointerY: number, x: number, y: number } | null = null
 
 function onPointerMove(event: PointerEvent) {
@@ -131,8 +146,7 @@ function onPointerUp() {
 
   dragging = null
   snapping.value = false
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
+  track('removeEventListener', onPointerMove, onPointerUp)
 
   // Прилипание — здесь, а не на каждом шаге: магнит под курсором мешает ставить
   // панель точно, а на отпускании он ощущается как помощь.
@@ -146,7 +160,7 @@ function onPointerUp() {
 function startDrag(event: PointerEvent) {
   // В шапке живут кнопки режимов, экспорт и закрытие — по ним таскать нельзя.
   if ((event.target as HTMLElement).closest('button, input')) return
-  if (!root.value) return
+  if (!root.value || event.button) return
 
   pin()
 
@@ -156,8 +170,7 @@ function startDrag(event: PointerEvent) {
   event.preventDefault()
   // Слушаем окно, а не элемент: `setPointerCapture` есть не везде, а указатель
   // при быстром движении уходит за пределы шапки.
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerUp)
+  track('addEventListener', onPointerMove, onPointerUp)
 }
 
 let resizing: { pointerX: number, pointerY: number, w: number, h: number } | null = null
@@ -182,13 +195,12 @@ function currentSize(): Size {
  * ограниченному размеру, поэтому упор отпускает с первого пикселя назад.
  */
 function startResize(event: PointerEvent) {
-  if (!panel.value) return
+  if (!panel.value || event.button) return
 
   resizing = { pointerX: event.clientX, pointerY: event.clientY, ...currentSize() }
 
   event.preventDefault()
-  window.addEventListener('pointermove', onResizeMove)
-  window.addEventListener('pointerup', onResizeUp)
+  track('addEventListener', onResizeMove, onResizeUp)
 }
 
 function onResizeMove(event: PointerEvent) {
@@ -210,8 +222,7 @@ function onResizeUp() {
   const size = { w: resizing.w, h: resizing.h }
 
   resizing = null
-  window.removeEventListener('pointermove', onResizeMove)
-  window.removeEventListener('pointerup', onResizeUp)
+  track('removeEventListener', onResizeMove, onResizeUp)
 
   writeLayout(storage, { size })
   keepInside()
@@ -283,10 +294,8 @@ function followViewport() {
 window.addEventListener('resize', followViewport)
 onScopeDispose(() => {
   window.removeEventListener('resize', followViewport)
-  window.removeEventListener('pointermove', onPointerMove)
-  window.removeEventListener('pointerup', onPointerUp)
-  window.removeEventListener('pointermove', onResizeMove)
-  window.removeEventListener('pointerup', onResizeUp)
+  track('removeEventListener', onPointerMove, onPointerUp)
+  track('removeEventListener', onResizeMove, onResizeUp)
 })
 
 // Восстановление ждёт появления панели в DOM: до него измерять и красить нечего.
@@ -324,7 +333,7 @@ function persist(patch: Record<string, any>, overwrite: boolean) {
   if (!onDisk.value) return
 
   void props.devtools.devServer.write(patch, { overwrite })
-    .then((files) => { written.value = `wrote ${files.length} file(s)` })
+    .then((files) => { written.value = t('missing.wrote', { count: files.length }) })
     .catch((error: Error) => { written.value = error.message })
 }
 
@@ -356,10 +365,12 @@ function refresh() {
 
   queueMicrotask(() => {
     scheduled = false
-    if (!open.value) return
 
     try {
+      // Снимок нужен и свёрнутой панели: значок показывает локаль и отказы.
       snapshot.value = props.devtools.snapshot()
+      if (!open.value) return
+
       if (props.followLocale) props.i18n.follow(snapshot.value.locale)
       events.value = props.devtools.events.slice().reverse()
       dictionary.value = tab.value === 'dictionary' ? props.devtools.dictionary() : []
@@ -438,13 +449,15 @@ onScopeDispose(() => {
 
 defineExpose({ toggle })
 
+// Словарь и метрики собираются только на своей вкладке: пока она закрыта, число
+// неизвестно, и ноль на его месте был бы неправдой.
 const counts = computed(() => ({
   locales: snapshot.value?.availableLocales.length ?? 0,
   blocks: snapshot.value?.blocks.length ?? 0,
-  dictionary: dictionary.value.length,
+  dictionary: tab.value === 'dictionary' ? dictionary.value.length : undefined,
   missing: (snapshot.value?.missingKeys.length ?? 0) + (snapshot.value?.fallbacks.length ?? 0),
   events: events.value.length,
-  metrics: metrics.value?.calls ?? 0,
+  metrics: metrics.value?.calls,
   caches: Object.keys(snapshot.value?.compiled ?? {}).length,
 }))
 
@@ -500,9 +513,12 @@ function setMode(next: DevtoolsMode) {
   refresh()
 }
 
-/** Действие бывает асинхронным, поэтому снимок обновляется после него. */
+/**
+ * Действие бывает асинхронным, поэтому снимок обновляется после него. Отказ
+ * загрузки уже в ленте и в таблице блоков: приложение узнало о нём из `onError`.
+ */
 function run(action: () => unknown) {
-  void Promise.resolve(action()).then(refresh)
+  void Promise.resolve(action()).catch(() => {}).then(refresh)
 }
 
 function patch(key: string, locale: string, event: Event) {
@@ -595,7 +611,7 @@ function exportReport() {
           :class="{ on: tab === name }"
           @click="select(name)"
         >
-          {{ t(`tabs.${name}`) }}<sup>{{ counts[name] }}</sup>
+          {{ t(`tabs.${name}`) }}<sup v-if="counts[name] !== undefined">{{ counts[name] }}</sup>
         </button>
       </div>
 
@@ -691,6 +707,9 @@ function exportReport() {
 
         <template v-else-if="tab === 'dictionary'">
           <input v-model="filter" type="search" :placeholder="t('dictionary.filter')">
+          <p v-if="written" class="dim">
+            {{ written }}
+          </p>
           <p v-if="dictionaryTotal > visibleDictionary.length" class="dim">
             {{ t('dictionary.showing', { shown: visibleDictionary.length, total: dictionaryTotal }) }}
           </p>
@@ -713,8 +732,8 @@ function exportReport() {
                 <td v-for="locale in locales" :key="locale" class="locale-cell" :class="{ dim: !entry.values[locale] }">
                   <input
                     v-if="entry.editable"
+                    v-fill="entry.values[locale] ?? ''"
                     class="edit"
-                    :value="entry.values[locale] ?? ''"
                     :placeholder="t('dictionary.addTo', { locale })"
                     @change="patch(entry.key, locale, $event)"
                   >

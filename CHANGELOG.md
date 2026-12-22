@@ -117,7 +117,13 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Devtools:** `detach()` overwrote a wrapper somebody else had put on top;
   the collapsed panel kept the metrics subscription; the `alt+i` hotkey did not
   work on macOS or in a Cyrillic layout; a set of plural forms was counted as
-  several keys.
+  several keys. Any event in the timeline erased what was being typed into a
+  dictionary cell; the **dictionary** tab claimed `0` keys until it was opened; the
+  collapsed badge showed neither a new locale nor failed blocks; a refused write to
+  disk was visible only on another tab; a failed reload became an unhandled
+  rejection of the application; an interrupted drag stuck to the pointer. In the Vue
+  Devtools inspector an edit of one locale was written into another. `waitFor()`
+  timed out on a block served by its parent's loader.
 - **`loadBlock('prefix.**')` took quadratic time** in the number of blocks.
 
 ### Docs

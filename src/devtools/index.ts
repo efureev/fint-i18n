@@ -282,7 +282,11 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
         timeline.push('blockUnload', { block, locale: targetLocale })
       })
 
-      wrap(instance, 'mergeMessages', (locale: Locale, block: string) => {
+      // Пустой объект ничего не добавляет: так сбрасывается кэш компиляции — по
+      // слиянию на каждый блок, и смена режима вытеснила бы из ленты всё.
+      wrap(instance, 'mergeMessages', (locale: Locale, block: string, messages: unknown) => {
+        if (messages && typeof messages === 'object' && Object.keys(messages).length === 0) return
+
         timeline.push('messagesMerged', { locale, block })
       })
 
@@ -298,7 +302,7 @@ export function createDevtools(i18n?: FintI18n, options: DevtoolsOptions = {}): 
       simulator = createSimulator(instance)
 
       if (options.bridge !== false) {
-        unpublish = publishToBridge(name, devtools, VERSION)
+        unpublish = publishToBridge(name, devtools, instance, VERSION)
       }
     },
 

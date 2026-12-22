@@ -65,6 +65,18 @@ describe('режимы диагностики', () => {
     expect(wrapper.text()).toBe(original)
   })
 
+  it('переключение не вытесняет историю из ленты', async () => {
+    const { i18n, devtools } = setup()
+    for (let i = 0; i < 300; i++) i18n.mergeMessages('en', `block${i}`, { title: 'T' })
+    devtools.clearEvents()
+    await i18n.setLocale('ru')
+
+    devtools.setMode('keys')
+    devtools.setMode('off')
+
+    expect(devtools.events.map(event => event.type)).toEqual(['localeChange', 'mode', 'mode'])
+  })
+
   it('оставляет промах промахом: onMissingKey срабатывает и в режиме', async () => {
     const { i18n, devtools } = setup()
     const onMissingKey = vi.fn()

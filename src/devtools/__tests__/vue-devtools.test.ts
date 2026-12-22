@@ -234,4 +234,32 @@ describe('мост к Vue Devtools', () => {
     const failure = hoisted.captured.events.find(entry => entry.event.title === 'error')
     expect(failure.event.logType).toBe('error')
   })
+
+  it('правит ту локаль, чьё поле изменили, а не локаль узла', async () => {
+    const { devtools, i18n } = await setup()
+    i18n.mergeMessages('en', 'common', { hello: 'Hello' })
+    i18n.mergeMessages('ru', 'common', { hello: 'Привет' })
+
+    hoisted.captured.on.edit({
+      inspectorId: 'fint-i18n',
+      nodeId: 'key:en:common.hello',
+      path: ['ru'],
+      state: { value: 'Здравствуйте' },
+    })
+
+    expect(devtools.dictionary()).toMatchObject([
+      { key: 'common.hello', values: { en: 'Hello', ru: 'Здравствуйте' } },
+    ])
+  })
+
+  it('после dispose() отвечает пустым деревом, а не исключением', async () => {
+    const { i18n } = await setup()
+    i18n.dispose()
+
+    const payload: any = { inspectorId: 'fint-i18n', filter: '', nodeId: 'instance' }
+    hoisted.captured.on.tree(payload)
+    hoisted.captured.on.state(payload)
+
+    expect(payload).toMatchObject({ rootNodes: [], state: {} })
+  })
 })
