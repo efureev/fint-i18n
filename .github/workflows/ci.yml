@@ -138,11 +138,14 @@ jobs:
           name: dist
           path: dist/
 
+      # Архив для Pages загружает сборка, а не deploy-playground: список
+      # артефактов обновляется не сразу, и deploy-pages, запущенный вплотную
+      # к загрузке, своего архива не находит. К тому же перезапуск публикации
+      # загружал бы второй архив с тем же именем, а такой прогон не публикуется.
       - name: Upload playground
         if: matrix.node == 24
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-pages-artifact@v5
         with:
-          name: playground-dist
           path: playground/dist/
 
   deploy-playground:
@@ -161,17 +164,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Download playground dist
-        uses: actions/download-artifact@v8
-        with:
-          name: playground-dist
-          path: playground-dist
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: playground-dist
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

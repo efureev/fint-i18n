@@ -64,7 +64,7 @@ Job **`build-and-test`**, матрица Node **22 и 24** (совпадает �
 12. `yarn playground:build`;
 13. `yarn playground:ssr:build` (**блокирующий**) — гейт на пропущенный алиас;
     типы обеих витрин проверяет шаг 3;
-14. артефакты `dist` и `playground-dist` (только Node 24).
+14. артефакты `dist` и `github-pages` (только Node 24).
 
 Шаги 4 и 13 в матрицу-исключения не вынесены: гоняются на обеих версиях Node
 и валят прогон целиком.
@@ -73,7 +73,9 @@ Job **`build-and-test`**, матрица Node **22 и 24** (совпадает �
 это отдельный отказ с текстом `does not meet ... threshold`, и локально он ловится
 только `yarn test:coverage`.
 
-Job **`deploy-playground`** — push в `main`: `playground-dist` → GitHub Pages.
+Job **`deploy-playground`** — push в `main`: `github-pages` → GitHub Pages.
+Упал — перезапускать только его («Re-run failed jobs»): полный перезапуск
+загрузит второй архив `github-pages`, и `deploy-pages` откажется выбирать.
 
 Job **`publish`** — только по тегу `v*`: сверяет тег с `package.json#version`
 (**блокирующий шаг**, тег `v0.5.0` при версии `0.4.0` валит job), скачивает
