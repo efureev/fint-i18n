@@ -177,6 +177,20 @@ async function playground(debugPort, port) {
     }
   })
 
+  await step('всё, что загружено кнопками, переходит на новый язык', async () => {
+    await page.eval(`$i18n.setLocale('es')`)
+    for (const button of ['load-articles', 'load-terms', 'load-lab', 'load-widgets', 'add-announce', 'inject-runtime']) {
+      await page.eval(`document.querySelector('[data-test=${button}]').click()`)
+    }
+    const absent = (...texts) => page.eval(`(text => ${JSON.stringify(texts)}.filter(part => !text.includes(part)))(document.querySelector('#app').innerText)`)
+    await until('блоки на испанском', async () => (await absent('Todos los términos', 'Entrega las traducciones', '¡Cargado con addLoaders()')).length === 0)
+    await page.eval(`$i18n.setLocale('ru')`)
+    equal(await absent('Все условия здесь.', 'Грузи переводы лениво', 'Загружено через addLoaders()'), [])
+    equal(await page.eval(`document.querySelector('#app').innerText.split('\\n').includes('runtime.hello')`), false)
+    await page.eval(`document.querySelector('[data-test=load-articles]').scrollIntoView()`)
+    await page.shot('playground-buttons-ru')
+  })
+
   await step('быстро туда и обратно: остаётся последний выбор', async () => {
     await page.eval(`$i18n.setLocale('en')`)
     // Новый блок, которого в es ещё нет, — переход обязан ждать загрузку.
@@ -189,6 +203,36 @@ async function playground(debugPort, port) {
       await away
     })()`)
     equal(await page.eval(`[$i18n.locale.value, $i18n.t('slow.k')]`), ['en', 'en'])
+  })
+
+  await step('два окна не гоняют язык друг другу', async () => {
+    // Словари нужны заранее: с ними оба переключения укладываются в одну задачу,
+    // и событие о первом приходит, когда второе уже случилось.
+    for (const locale of ['ru', 'en', 'es']) await page.eval(`$i18n.setLocale('${locale}')`)
+    await page.eval(`new Promise((done) => {
+      const frame = document.body.appendChild(Object.assign(document.createElement('iframe'), { id: 'second', src: location.href }))
+      const timer = setInterval(() => {
+        const other = frame.contentDocument?.querySelector('#app')?.__vue_app__?.config.globalProperties.$i18n
+        if (!other) return
+        clearInterval(timer)
+        window.$other = other
+        window.$switches = [0, 0]
+        $i18n.hooks.on('onLocaleChange', () => { $switches[0]++ })
+        other.hooks.on('onLocaleChange', () => { $switches[1]++ })
+        done()
+      }, 50)
+    })`)
+    await until('второе окно на испанском', () => page.eval(`$other.locale.value === 'es'`))
+    for (const locale of ['ru', 'en', 'es']) await page.eval(`$other.setLocale('${locale}')`)
+    await sleep(500)
+    await page.eval(`(async () => {
+      $switches.fill(0)
+      await $i18n.setLocale('ru')
+      await $i18n.setLocale('en')
+    })()`)
+    await sleep(1000)
+    equal(await page.eval(`[$i18n.locale.value, $other.locale.value, ...$switches]`), ['en', 'en', 2, 2])
+    await page.eval(`document.getElementById('second').remove()`)
   })
 
   await step('хоткей панели работает в кириллической раскладке', async () => {
@@ -253,6 +297,14 @@ async function ssr(debugPort, port) {
     equal(/5\s*(<!--.*?-->)?\s*товаров/.test(html), true)
     await page.shot('ssr-ru')
     equal(page.errors, [])
+  })
+
+  await step('кнопка языка ведёт туда и обратно', async () => {
+    const press = `document.querySelector('header button').click()`
+    await page.eval(press)
+    await until('английский', () => page.eval(`document.querySelector('h1').innerText === 'SSR playground'`))
+    await page.eval(press)
+    await until('русский', () => page.eval(`document.querySelector('h1').innerText === 'SSR-витрина'`))
   })
 
   await step('отложенный блок приезжает по клику', async () => {
