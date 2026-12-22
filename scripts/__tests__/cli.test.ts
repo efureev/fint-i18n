@@ -18,6 +18,11 @@ function project(files: Record<string, unknown>) {
   return root
 }
 
+function mkdirp(root: string, path: string) {
+  mkdirSync(join(root, path), { recursive: true })
+  return path
+}
+
 /** Запуск ровно так, как его делает `npx`: через симлинк из `node_modules/.bin`. */
 function run(name: string, cwd: string, ...args: string[]) {
   const link = join(cwd, 'node_modules/.bin', name)
@@ -171,6 +176,43 @@ describe('CLI: ошибка — одна строка, а не стек', () => 
   })
 })
 
+describe('check-messages: ключи, которые легко прочитать неверно', () => {
+  const check = (dictionary: Record<string, unknown>, sources: Record<string, string>, ...args: string[]) => {
+    const files = Object.entries(sources).map(([name, code]) => [`src/${name}`, code])
+    const cwd = project({ 'locales/en/common.json': dictionary, ...Object.fromEntries(files) })
+    symlinkSync(join(process.cwd(), 'node_modules/typescript'), join(cwd, mkdirp(cwd, 'node_modules'), 'typescript'))
+
+    return run('fint-i18n-check-messages', cwd, 'locales', '--source', 'src', ...args)
+  }
+
+  it('раздел, который читает tm(), — не пропавший ключ', () => {
+    const { status, stdout } = check({ menu: { home: 'Home', about: 'About' } }, { 'a.ts': `tm('common.menu')` }, '--strict')
+
+    expect(stdout).toContain('every key used in code exists')
+    expect(status).toBe(0)
+  })
+
+  it('раздел, которого в словаре нет, — пропавший', () => {
+    const { status, stdout } = check({ a: 'x' }, { 'a.ts': `tm('common.menu')` })
+
+    expect(stdout).toMatch(/missing from the dictionaries \(1\):\n +common\.menu/)
+    expect(status).toBe(1)
+  })
+
+  it('tm() не прикрывает t() с тем же разделом: он покажет сырой ключ', () => {
+    const { status, stdout } = check({ menu: { home: 'Home' } }, { 'a.ts': `tm('common.menu')`, 'b.ts': `t('common.menu')` })
+
+    expect(stdout).toMatch(/missing from the dictionaries \(1\):\n +common\.menu/)
+    expect(status).toBe(1)
+  })
+
+  it('ключ с точкой в самом словаре назван недостижимым', () => {
+    const { status, stdout } = check({ 'a.b': 'x', 'c': 'y' }, { 'a.ts': `t('common.c')` })
+
+    expect(stdout).toMatch(/dot in the name \(1\).*\n +common → "a\.b"/)
+    expect(status).toBe(0)
+  })
+})
 describe('CLI: вывод на английском', () => {
   it.each(Object.values(bin))('%s не печатает кириллицу', (path) => {
     const code = readFileSync(path, 'utf8')

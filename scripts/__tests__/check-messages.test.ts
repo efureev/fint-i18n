@@ -135,6 +135,23 @@ describe('extractUsedKeys', () => {
     expect(dynamic).toHaveLength(2)
   })
 
+  it('reads v-t as an expression: a dynamic key is not a literal', async () => {
+    const root = fixture({
+      'A.vue': `<template>
+        <p v-t="\`common.\${id}\`" />
+        <p v-t="{ path: 'common.' + id }" />
+        <p v-t="{ path: key, params: { path: 'not.a.key' } }" />
+        <p v-t="{ path: \`plain.path\`, params: { n: t('used.inside') } }" />
+        <p v-t="\`plain.literal\`" />
+      </template>`,
+    })
+
+    const { used, dynamic } = await extractUsedKeys([root])
+
+    expect([...used].sort()).toEqual(['plain.literal', 'plain.path', 'used.inside'])
+    expect(dynamic).toHaveLength(3)
+  })
+
   it('understands keys relative to a prefixed scope', async () => {
     const root = fixture({
       'src/a.ts': `const scope = useI18nScopeSync(['profile'], { prefix: true })

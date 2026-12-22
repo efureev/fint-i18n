@@ -68,8 +68,21 @@ function mergeTree(target, source) {
   }
 }
 
+/**
+ * Ключи с точкой в имени: `t()` читает точку как вложенность, и `{ "a.b": … }`
+ * внутри блока ему недоступен. `prefix` — путь, под которым лежит `tree`; без
+ * него это плоский словарь, где на верхнем уровне имена блоков, и точка законна.
+ */
+function collectDottedKeys(tree, prefix, into) {
+  for (const [key, value] of Object.entries(tree)) {
+    if (prefix && key.includes('.')) into.add(`${prefix} \u2192 "${key}"`)
+    if (isTree(value) && !isPluralForms(value)) collectDottedKeys(value, prefix ? `${prefix}.${key}` : key, into)
+  }
+}
+
 function readLocales(dir) {
   const locales = new Map()
+  const dotted = new Set()
 
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry)
@@ -83,7 +96,9 @@ function readLocales(dir) {
         // Имя блока — путь от каталога локали, а не basename: файл
         // `widgets/alpha.json` регистрируется как блок `widgets.alpha`.
         const segments = relative(full, file).replace(/\.json$/, '').split(sep)
-        mergeTree(tree, segments.reduceRight((node, segment) => ({ [segment]: node }), readJson(file)))
+        const content = readJson(file)
+        if (!isPluralForms(content)) collectDottedKeys(content, segments.join('.'), dotted)
+        mergeTree(tree, segments.reduceRight((node, segment) => ({ [segment]: node }), content))
       }
 
       locales.set(entry, tree)
@@ -91,11 +106,13 @@ function readLocales(dir) {
     }
 
     if (extname(entry) === '.json') {
-      locales.set(basename(entry, '.json'), readJson(full))
+      const content = readJson(full)
+      collectDottedKeys(content, '', dotted)
+      locales.set(basename(entry, '.json'), content)
     }
   }
 
-  return locales
+  return { locales, dotted: [...dotted].sort() }
 }
 
 function* walk(dir) {
@@ -191,9 +208,7 @@ async function extractFromScript(code, fileName, acc, parseAs = fileName) {
   // Язык парсер узнаёт по расширению: в `.tsx` и `.js` ждёт JSX, в `.ts` — приведения `<T>value`.
   const source = ts.createSourceFile(parseAs, code, ts.ScriptTarget.Latest, true)
 
-  const literal = node => node && ts.isStringLiteralLike(node) && !ts.isTemplateExpression(node)
-    ? node.text
-    : null
+  const literal = node => node && ts.isStringLiteralLike(node) ? node.text : null
 
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
@@ -210,9 +225,8 @@ async function extractFromScript(code, fileName, acc, parseAs = fileName) {
         const key = literal(first)
 
         if (key !== null) {
-          acc.keys.add(key)
           // `tm(prefix)` означает, что использовано всё поддерево целиком.
-          if (name === 'tm') acc.subtrees.add(key)
+          (name === 'tm' ? acc.subtrees : acc.keys).add(key)
         }
         else if (first) {
           acc.dynamic.push(`${fileName}: ${name}(${first.getText().slice(0, 40)}…)`)
@@ -245,6 +259,23 @@ async function extractFromScript(code, fileName, acc, parseAs = fileName) {
   visit(source)
 }
 
+/**
+ * Ключ директивы `v-t` — это само выражение, а не аргумент вызова: `'a.b'` либо
+ * `{ path: 'a.b' }`. `null` — ключ собирается на ходу.
+ */
+async function readDirectiveKey(expression) {
+  const ts = await loadParser('typescript', '.ts/.js')
+  const [statement] = ts.createSourceFile('v-t.ts', `(${expression})`, ts.ScriptTarget.Latest).statements
+
+  let node = statement?.expression
+  while (node && ts.isParenthesizedExpression(node)) node = node.expression
+  if (node && ts.isObjectLiteralExpression(node)) {
+    node = node.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.text === 'path')?.initializer
+  }
+
+  return node && ts.isStringLiteralLike(node) ? node.text : null
+}
+
 async function extractFromVue(code, fileName, acc) {
   const { parse } = await loadParser('@vue/compiler-sfc', '.vue')
   const { descriptor } = parse(code, { filename: fileName })
@@ -264,6 +295,7 @@ async function extractFromVue(code, fileName, acc) {
 
   // Выражения шаблона — те же вызовы, только строками; прогоняем тем же разбором.
   const expressions = []
+  const directives = []
   const collect = (node) => {
     if (node.type === 5 /* INTERPOLATION */ && node.content?.content) {
       expressions.push(node.content.content)
@@ -272,20 +304,8 @@ async function extractFromVue(code, fileName, acc) {
     for (const prop of node.props ?? []) {
       if (prop.type !== 7 /* DIRECTIVE */ || !prop.exp?.content) continue
 
-      // У `v-t` ключ — это само выражение, а не аргумент вызова:
-      // `v-t="'a.b'"` и `v-t="{ path: 'a.b' }"`.
-      if (prop.name === 't') {
-        const raw = prop.exp.content.trim()
-        const direct = raw.match(/^['"`]([^'"`]+)['"`]$/)
-        const viaPath = raw.match(/path\s*:\s*['"`]([^'"`]+)['"`]/)
-
-        if (direct) acc.keys.add(direct[1])
-        else if (viaPath) acc.keys.add(viaPath[1])
-        else acc.dynamic.push(`${fileName}: v-t="${raw.slice(0, 40)}…"`)
-
-        continue
-      }
-
+      // Параметры `v-t` — обычные выражения, и вызовы `t()` в них тоже считаются.
+      if (prop.name === 't') directives.push(prop.exp.content.trim())
       expressions.push(prop.exp.content)
     }
 
@@ -294,6 +314,12 @@ async function extractFromVue(code, fileName, acc) {
     }
   }
   collect(template.ast)
+
+  for (const directive of directives) {
+    const key = await readDirectiveKey(directive)
+    if (key !== null) acc.keys.add(key)
+    else acc.dynamic.push(`${fileName}: v-t="${directive.slice(0, 40)}…"`)
+  }
 
   for (const expression of expressions) {
     await extractFromScript(`(${expression})`, fileName, acc)
@@ -307,8 +333,10 @@ export async function extractUsedKeys(dirs) {
   // в словарях нет **ни одной** его трактовки. Симметричное послабление здесь
   // дало бы ложные тревоги на файлах, где префиксные и абсолютные вызовы
   // соседствуют.
+  // `sections` — то же для `tm()`: ему хватает раздела, а не только листа.
   const used = new Set()
   const probes = []
+  const sections = []
   const subtrees = new Set()
   const dynamic = []
 
@@ -323,20 +351,26 @@ export async function extractUsedKeys(dirs) {
       if (ext === '.vue') await extractFromVue(code, file, acc)
       else await extractFromScript(code, file, acc)
 
+      const interpretations = key => [key, ...[...acc.prefixes].map(prefix => `${prefix}.${key}`)]
+
       for (const key of acc.keys) {
-        const alternatives = [key, ...[...acc.prefixes].map(prefix => `${prefix}.${key}`)]
+        const alternatives = interpretations(key)
         for (const alternative of alternatives) used.add(alternative)
         probes.push(alternatives)
       }
       for (const subtree of acc.subtrees) {
-        subtrees.add(subtree)
-        for (const prefix of acc.prefixes) subtrees.add(`${prefix}.${subtree}`)
+        const alternatives = interpretations(subtree)
+        for (const alternative of alternatives) {
+          used.add(alternative)
+          subtrees.add(alternative)
+        }
+        sections.push(alternatives)
       }
       dynamic.push(...acc.dynamic)
     }
   }
 
-  return { used, probes, subtrees, dynamic }
+  return { used, probes, sections, subtrees, dynamic }
 }
 
 // ---------------------------------------------------------------- вывод
@@ -370,7 +404,7 @@ async function run(argv) {
     return 1
   }
 
-  const locales = readLocales(messagesDir)
+  const { locales, dotted } = readLocales(messagesDir)
   if (locales.size === 0) {
     console.error(`\u2717 ${messagesDir}: no locales found`)
     return 1
@@ -403,26 +437,31 @@ async function run(argv) {
     }
   }
 
+  if (dotted.length > 0) {
+    console.log(`! keys with a dot in the name (${dotted.length}) \u2014 t() reads the dot as nesting and never finds them:`)
+    for (const entry of dotted) console.log(`    ${entry}`)
+  }
+
   if (sources.length === 0) {
     console.log('\nNo sources given (--source) — the code checks were skipped.')
     return failed ? 1 : 0
   }
 
-  const { used, probes, subtrees, dynamic } = await extractUsedKeys(sources)
+  const { used, probes, sections, subtrees, dynamic } = await extractUsedKeys(sources)
 
   const known = new Set()
   for (const tree of locales.values()) for (const key of collectMessageKeys(tree).keys()) known.add(key)
 
-  const missing = [...new Set(
-    probes
-      .filter(alternatives => !alternatives.some(key => known.has(key) || allow.has(key)))
-      .map(alternatives => alternatives[0]),
-  )].sort()
+  const isSection = key => [...known].some(name => name.startsWith(`${key}.`))
+  const missing = [...new Set([
+    ...probes.filter(alternatives => !alternatives.some(key => known.has(key) || allow.has(key))),
+    ...sections.filter(alternatives => !alternatives.some(key => known.has(key) || allow.has(key) || isSection(key))),
+  ].map(alternatives => alternatives[0]))].sort()
   const covered = key => used.has(key) || [...subtrees].some(prefix => key.startsWith(`${prefix}.`))
   const unused = [...known].filter(key => !covered(key) && !allow.has(key)).sort()
 
   if (missing.length === 0) {
-    console.log(`\u2713 every key used in code exists in the dictionaries (${probes.length} checked)`)
+    console.log(`\u2713 every key used in code exists in the dictionaries (${probes.length + sections.length} checked)`)
   }
   else {
     failed = true

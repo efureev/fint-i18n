@@ -89,7 +89,7 @@ understands:
 
 - `t()`, `te()`, `tm()` and `$t()`, wherever the callee lands (`i18n.t`, `scope.t`),
   in `.vue`, `.ts`, `.js` and their JSX variants;
-- `v-t="'key'"` and `v-t="{ path: 'key' }"`;
+- `v-t="'key'"` and `v-t="{ path: 'key' }"`, including the calls inside `params`;
 - keys relative to a prefixed scope — after
   `useI18nScope(['profile'], { prefix: true })`, a `t('title')` in that file is
   checked as both `title` and `profile.title`, and passes if either exists.
@@ -106,13 +106,20 @@ complete the list is:
 ```
 
 `tm('common.menu')` marks the whole subtree as used, which is the point of `tm()`:
-the component does not name the individual keys.
+the component does not name the individual keys. The key itself counts as existing
+if the dictionary has such a section; for `t()` a section is a missing key.
 
 A `<template>` the tool cannot parse — `lang="pug"` or an external `src` — is
 listed there too: its keys were not seen.
 
 Pass `--strict` to make unused keys fail as well — reasonable once you have no
 dynamic keys left, and misleading before that.
+
+### Keys with a dot in the name
+
+`t()` reads a dot as nesting, so `{ "a.b": "x" }` inside a block is out of its
+reach: `t('common.a.b')` looks for `common` → `a` → `b`. Such keys are listed with
+`!`, but do not fail the check — a loader of yours may be unfolding them.
 
 ### Exit codes and CI
 

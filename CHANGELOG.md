@@ -125,6 +125,9 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   a long report is no longer cut short in a pipe. `.tsx`, `.jsx`, `.cts` and `.cjs`
   files and `<script lang="tsx">` are read too; a `<template>` in Pug or in an
   external file is named in the report instead of being skipped or crashing the tool.
+- **`fint-i18n-check-messages` failed on `tm('section')`** and on a `v-t` key
+  assembled at runtime, and did not see a `t()` inside the `params` of `v-t`. Keys
+  with a dot in the name, which `t()` never finds, are now listed.
 - **`fint-i18n-codemod-plurals` replaced tabs with a single space.**
 - **`unloadUnusedBlocks` lost translations that were still on screen.** Unmounting
   the consumer of `pages` wiped `pages.articles` from under a mounted component;
