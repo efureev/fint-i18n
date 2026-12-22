@@ -215,4 +215,33 @@ describe('PersistencePlugin: storage guards', () => {
       Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: original })
     }
   })
+
+  it('отменённый переход не оставляет в хранилище чужую локаль', async () => {
+    let release!: (messages: { k: string }) => void
+    const stored = new Map([['fint-i18n-locale', 'en']])
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) },
+    } as Storage
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [new PersistencePlugin({ storage, syncTabs: false })],
+      loaders: {
+        en: { a: async () => ({ k: 'en' }) },
+        ru: { a: () => new Promise((resolve) => { release = resolve }) },
+      },
+    })
+    i18n.registerUsage('a')
+    await i18n.loadBlock('a')
+
+    // Другая вкладка записала `ru`, эта начала переход, но пользователь выбрал `en`.
+    stored.set('fint-i18n-locale', 'ru')
+    const toRussian = i18n.setLocale('ru')
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await i18n.setLocale('en')
+    release({ k: 'ru' })
+    await toRussian
+
+    expect(stored.get('fint-i18n-locale')).toBe('en')
+  })
 })

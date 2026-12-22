@@ -2,7 +2,7 @@ import { computed, reactive, readonly, ref, shallowRef, type Ref, type ShallowRe
 import { compileTemplate, type MessageFunction } from './compiler'
 import { HookManager, warn } from './hooks'
 import { isBlockPattern, LocaleLoaderRegistry } from './loader-registry'
-import { deepMerge, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
+import { deepMerge, ensureBranch, getMessageValue, isMessageObject, mergeMessageValues } from './message-utils'
 import { compilePluralForms, isPluralForms } from './plural'
 import { normalizeTranslateParams } from './translate-params'
 import type { FintI18nOptions, FintI18nPlugin, Locale, LocaleBlockLoader, LocaleLoaderSource, MessageKey, MessageSchema, MessageSchemaConstraint, MessageValue, RetryOptions, TranslateOptions } from './types'
@@ -10,6 +10,11 @@ import type { FintI18nOptions, FintI18nPlugin, Locale, LocaleBlockLoader, Locale
 function rootSegment(key: string): string {
   const dot = key.indexOf('.')
   return dot === -1 ? key : key.slice(0, dot)
+}
+
+/** Лежат ли блоки в одном поддереве: совпадают либо один вложен в другой. */
+function sharesSubtree(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
 }
 
 const DEFAULT_RETRY_ATTEMPTS = 3
@@ -73,16 +78,29 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
    * `computed` над списком локалей.
    */
   private readonly knownLocalesRef: ShallowRef<readonly Locale[]>
-  private loadingBlocks: Map<string, Promise<void>> = new Map()
+  private loadingBlocks: Map<string, Promise<boolean>> = new Map()
   private loadedBlocks: Map<Locale, Set<string>> = new Map()
   private blockUsageCounters: Map<string, number> = new Map()
+  /**
+   * Блоки, загруженные без регистрации: вручную или гидрацией. Кто их читает,
+   * неизвестно, поэтому при выгрузке они считаются используемыми — пока блок не
+   * зарегистрируют под его собственным именем: дальше за ним следит счётчик.
+   */
+  private unownedBlocks: Set<string> = new Set()
   // Кэш развёртки wildcard-паттернов: pattern → конкретные имена блоков.
   // Сбрасывается при регистрации новых лоадеров через addLoaders().
   private patternExpansionCache: Map<string, string[]> = new Map()
+  /**
+   * Развёртки, под которыми паттерн уже зарегистрирован, в порядке регистрации.
+   * Снимать нужно ровно их: `addLoaders()` между регистрацией и снятием меняет
+   * развёртку, и снятие по новой списало бы чужие использования.
+   */
+  private patternUsages: Map<string, string[][]> = new Map()
   private pendingUsedBlockLoads: Map<Locale, Promise<void>> = new Map()
   // Монотонный счётчик переключений локали: при конкурентных setLocale()
   // применяется только последний запрошенный переход.
   private localeEpoch = 0
+  private localeSwitchPending = false
   private missingKeyReported: Set<string> = new Set()
   private localeSetterWarned = false
   private disposed = false
@@ -154,7 +172,9 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     this.loadingBlocks.clear()
     this.pendingUsedBlockLoads.clear()
     this.blockUsageCounters.clear()
+    this.unownedBlocks.clear()
     this.patternExpansionCache.clear()
+    this.patternUsages.clear()
     this.missingKeyReported.clear()
   }
 
@@ -249,10 +269,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
 
     const value = getMessageValue(messages, key)
 
-    if (typeof value === 'string' || typeof value === 'function') return true
-    if (isPluralForms(value)) return true
-
-    return value !== undefined && value !== null && typeof value !== 'object'
+    return value != null && (typeof value !== 'object' || isPluralForms(value))
   }
 
   public t = (key: MessageKey<Schema>, params?: Record<string, any>, options?: TranslateOptions): string => {
@@ -323,32 +340,18 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     if (!messages) return undefined
 
     const current = getMessageValue(messages, key)
+    let fn: MessageFunction
 
-    if (typeof current === 'string') {
-      const fn = compileTemplate(current)
-      this.setCompiled(locale, key, fn)
-      return fn(params)
-    }
-
-    if (typeof current === 'function') {
-      const fn = current as MessageFunction
-      this.setCompiled(locale, key, fn)
-      return fn(params)
-    }
-
+    if (typeof current === 'string') fn = compileTemplate(current)
+    else if (typeof current === 'function') fn = current as MessageFunction
     // Набор форм компилируется под правила той локали, из которой пришёл, —
     // сообщение и его грамматика едут вместе.
-    if (isPluralForms(current)) {
-      const fn = compilePluralForms(current, locale)
-      this.setCompiled(locale, key, fn)
-      return fn(params)
-    }
+    else if (isPluralForms(current)) fn = compilePluralForms(current, locale)
+    else return current == null || typeof current === 'object' ? undefined : String(current)
 
-    if (current !== undefined && current !== null && typeof current !== 'object') {
-      return String(current)
-    }
+    this.setCompiled(locale, key, fn)
 
-    return undefined
+    return fn(params)
   }
 
   private setCompiled = (locale: Locale, key: string, fn: MessageFunction) => {
@@ -372,9 +375,11 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   }
 
   /**
-   * Инвалидировать кэш компиляции для поддерева блока: сам блок и все
-   * вложенные ключи. Вызывается перед каждым merge, чтобы перезаписанные
-   * сообщения не отдавались из устаревшего кэша.
+   * Инвалидировать кэш компиляции для поддерева блока: сам блок, все вложенные
+   * ключи и ключи выше по пути — запись `files.other` меняет набор форм `files`.
+   *
+   * Вызывается строго после изменения словаря: синхронный эффект, разбуженный
+   * раньше, перечитал бы старое сообщение и вернул его в кэш.
    *
    * Обходится не весь словарь локали, а только ключи одного корневого блока:
    * иначе каждая загрузка блока стоила бы прохода по всем скомпилированным
@@ -390,7 +395,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     const prefix = `${blockName}.`
     let removed = false
     for (const key of keys) {
-      if (key === blockName || key.startsWith(prefix)) {
+      if (key === blockName || key.startsWith(prefix) || blockName.startsWith(`${key}.`)) {
         delete compiled[key]
         keys.delete(key)
         removed = true
@@ -438,11 +443,19 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       return
     }
 
+    if (!this.blockUsageCounters.has(blockName)) this.unownedBlocks.add(blockName)
+
     const jobs = [this.loadConcreteBlock(blockName, targetLocale)]
     if (this.preloadFallback && this.fallbackLocale && this.fallbackLocale !== targetLocale) {
       jobs.push(this.loadConcreteBlock(blockName, this.fallbackLocale))
     }
-    await Promise.all(jobs)
+
+    try {
+      await Promise.all(jobs)
+    }
+    finally {
+      this.forgetUnowned()
+    }
   }
 
   /**
@@ -480,19 +493,46 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
 
   // Не `async`: промис обязан попасть в `loadingBlocks` до первого `await`,
   // иначе конкурентные вызовы успевают пройти проверку и грузят блок повторно.
-  private loadConcreteBlock = (blockName: string, targetLocale: Locale): Promise<void> => {
-    const loadKey = `${targetLocale}:${blockName}`
+  private loadConcreteBlock = (blockName: string, targetLocale: Locale, announced = false): Promise<void> => {
+    if (this.disposed || this.isBlockLoaded(blockName, targetLocale)) return Promise.resolve()
 
-    if (this.isBlockLoaded(blockName, targetLocale)) return Promise.resolve()
+    // Ключ — по фактически загружаемому блоку, а не по запрошенному имени:
+    // `pages.a` и `pages.b` без своих лоадеров ждут один и тот же лоадер `pages`.
+    const servedBy = this.loaderRegistry.resolve(targetLocale, blockName)?.resolvedBlockName
+    const resolvedName = servedBy ?? blockName
+    const loadKey = `${targetLocale}:${resolvedName}`
 
     const pending = this.loadingBlocks.get(loadKey)
-    if (pending) return pending
+    const loading = pending ?? this.startLoading(loadKey, resolvedName, blockName, targetLocale, announced)
 
+    // `addLoaders()` мог дать запрошенному имени лоадер ближе — до запуска
+    // лоадера предка или пока тот работал. Предок такой блок не заменяет.
+    return loading.then((started) => {
+      const current = this.loaderRegistry.resolve(targetLocale, blockName)?.resolvedBlockName
+      if (started && (servedBy === undefined || current === servedBy)) return undefined
+
+      return this.loadConcreteBlock(blockName, targetLocale, !started && !pending)
+    })
+  }
+
+  /**
+   * `false` — за время `beforeLoadBlock` блок стал обслуживать другой лоадер, и
+   * под этим ключом ничего не загружено: каждый ожидающий повторяет запрос под
+   * своим именем. Для начавшего загрузку хук при этом уже отработал.
+   */
+  private startLoading = (
+    loadKey: string,
+    resolvedName: string,
+    blockName: string,
+    targetLocale: Locale,
+    announced: boolean,
+  ): Promise<boolean> => {
     const promise = (async () => {
       try {
-        await this.hooks.emit('beforeLoadBlock', { block: blockName, locale: targetLocale })
+        await (announced ? undefined : this.hooks.emit('beforeLoadBlock', { block: blockName, locale: targetLocale }))
 
         const resolvedLoaders = this.loaderRegistry.resolve(targetLocale, blockName)
+        if (resolvedLoaders && resolvedLoaders.resolvedBlockName !== resolvedName) return false
 
         if (!resolvedLoaders) {
           warn(
@@ -501,7 +541,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
             `No loader for block "${blockName}" in locale "${targetLocale}"`,
             { block: blockName, locale: targetLocale },
           )
-          return
+          return true
         }
 
         let loadedMessages: MessageValue | undefined
@@ -511,7 +551,7 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
 
           // Инстанс освободили, пока лоадер отрабатывал: домерживать некуда,
           // иначе `dispose()` оставлял бы после себя воскресший словарь.
-          if (this.disposed) return
+          if (this.disposed) return true
 
           const messages = (
             module && typeof module === 'object' && 'default' in module && module.default
@@ -525,13 +565,15 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
             : mergeMessageValues(loadedMessages, messages)
         }
 
-        this.markBlockLoaded(resolvedLoaders.resolvedBlockName, targetLocale)
+        this.setBlockLoaded(resolvedLoaders.resolvedBlockName, targetLocale)
 
         await this.hooks.emit('afterLoadBlock', {
           block: resolvedLoaders.resolvedBlockName,
           locale: targetLocale,
           messages: loadedMessages,
         })
+
+        return true
       }
       catch (error) {
         // Единственная воронка отказов загрузки: сюда сходятся все пути, каким
@@ -541,6 +583,8 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
       }
       finally {
         this.loadingBlocks.delete(loadKey)
+        // Последний потребитель мог уйти, пока блок грузился.
+        if (this.unloadUnusedBlocks) this.releaseBlock(blockName)
       }
     })()
 
@@ -549,42 +593,16 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   }
 
   public mergeMessages = (locale: Locale, blockName: string, messages: MessageValue) => {
-    this.invalidateCompiled(locale, blockName)
-
-    if (!this.messagesStore[locale]) {
-      this.messagesStore[locale] = reactive({})
-    }
-
     const path = blockName.split('.')
-    const rootBlockName = path[0]
+    const leaf = path.pop()!
 
-    if (path.length === 1) {
-      if (isMessageObject(messages)) {
-        if (!this.messagesStore[locale][rootBlockName] || typeof this.messagesStore[locale][rootBlockName] !== 'object') {
-          this.messagesStore[locale][rootBlockName] = reactive({})
-        }
-        deepMerge(this.messagesStore[locale][rootBlockName], messages)
-      }
-      else {
-        this.messagesStore[locale][rootBlockName] = messages
-      }
-    }
-    else {
-      if (!this.messagesStore[locale][rootBlockName] || typeof this.messagesStore[locale][rootBlockName] !== 'object') {
-        this.messagesStore[locale][rootBlockName] = reactive({})
-      }
+    let target = ensureBranch(this.messagesStore, locale)
+    for (const segment of path) target = ensureBranch(target, segment)
 
-      let target = this.messagesStore[locale][rootBlockName]
-      for (let i = 1; i < path.length; i++) {
-        const subKey = path[i]
-        if (!target[subKey] || typeof target[subKey] !== 'object') {
-          target[subKey] = reactive({})
-        }
-        target = target[subKey]
-      }
+    if (isMessageObject(messages)) deepMerge(ensureBranch(target, leaf), messages)
+    else target[leaf] = messages
 
-      deepMerge(target, messages)
-    }
+    this.invalidateCompiled(locale, blockName)
   }
 
   /**
@@ -601,31 +619,34 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     return result
   }
 
+  /**
+   * Загружен ли блок — сам либо вместе с предком.
+   *
+   * Подъём к предкам останавливается на блоке, чей лоадер обслужил бы запрос:
+   * раз он не отмечен загруженным, то ещё не отрабатывал, и загруженный предок
+   * выше его не заменяет.
+   */
   public isBlockLoaded = (blockName: string, locale?: Locale): boolean => {
     const targetLocale = locale || this.localeRef.value
-    const loadedSet = this.loadedBlocks.get(targetLocale)
-    if (!loadedSet) return false
 
-    if (loadedSet.has(blockName)) return true
+    const loaded = this.loadedBlocks.get(targetLocale)
+    if (!loaded) return false
+    if (loaded.has(blockName)) return true
 
-    // Блок с собственным лоадером не считается покрытым загруженным предком:
-    // сам лоадер ещё не отрабатывал. Без этой проверки лоадер, зарегистрированный
-    // через `addLoaders()` после загрузки родителя, не вызвался бы никогда.
-    const resolved = this.loaderRegistry.resolve(targetLocale, blockName)
-    if (resolved?.resolvedBlockName === blockName) return false
+    const served = this.loaderRegistry.resolve(targetLocale, blockName)?.resolvedBlockName
 
-    // Check parent blocks (e.g. if 'pages' is loaded, 'pages.articles' is also loaded)
-    const path = blockName.split('.')
-    let parent = ''
-    for (let i = 0; i < path.length - 1; i++) {
-      parent = parent ? `${parent}.${path[i]}` : path[i]
-      if (loadedSet.has(parent)) return true
+    for (let name = blockName; ; name = name.slice(0, name.lastIndexOf('.'))) {
+      if (loaded.has(name)) return true
+      if (name === served || !name.includes('.')) return false
     }
-
-    return false
   }
 
   public markBlockLoaded = (blockName: string, locale: Locale) => {
+    if (!this.blockUsageCounters.has(blockName)) this.unownedBlocks.add(blockName)
+    this.setBlockLoaded(blockName, locale)
+  }
+
+  private setBlockLoaded = (blockName: string, locale: Locale) => {
     if (!this.loadedBlocks.has(locale)) {
       this.loadedBlocks.set(locale, new Set())
     }
@@ -688,18 +709,30 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
 
   public setLocale = async (newLocale: Locale): Promise<void> => {
     const previous = this.localeRef.value
-    if (previous === newLocale) return
 
+    // Эпоха двигается до проверки на совпадение: возврат к текущей локали тоже
+    // запрос, и он обязан отменить переход, который ещё грузит блоки.
     const epoch = ++this.localeEpoch
+    if (previous === newLocale) {
+      // Тот, кто зеркалит локаль наружу, мог уже показать отменённую — например
+      // vue-i18n, с которого переход и начался. Сигнал возвращает его назад.
+      if (this.localeSwitchPending) {
+        this.localeSwitchPending = false
+        this.hooks.emitSync('onLocaleChange', { locale: newLocale, previous })
+      }
+      return
+    }
 
     // Догружаем блоки ДО переключения, чтобы не показывать сырые ключи.
     // Если догружать нечего — локаль применяется синхронно (до первого await).
     if (this.hasUnloadedUsedBlocks(newLocale)) {
+      this.localeSwitchPending = true
       await this.loadUsedBlocks(newLocale)
       // Пока грузились блоки, запросили другой переход — этот устарел.
       if (epoch !== this.localeEpoch) return
     }
 
+    this.localeSwitchPending = false
     this.localeRef.value = newLocale
     this.missingKeyReported.clear()
     this.hooks.emitSync('onLocaleChange', { locale: newLocale, previous })
@@ -722,11 +755,13 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
           `Pattern "${blockName}" did not match any registered block`,
           { pattern: blockName },
         )
-        return
       }
-      for (let i = 0; i < expanded.length; i++) {
-        this.incrementUsage(expanded[i])
-      }
+
+      const usages = this.patternUsages.get(blockName)
+      if (usages) usages.push(expanded)
+      else this.patternUsages.set(blockName, [expanded])
+
+      expanded.forEach(this.incrementUsage)
       return
     }
 
@@ -740,16 +775,14 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   }
 
   /**
-   * Снять регистрацию использования блока.
-   * Wildcard-паттерн раскрывается тем же кэшем, что и в `registerUsage`,
-   * поэтому снимаются счётчики ровно у тех же child-блоков.
+   * Снять регистрацию использования блока. Для wildcard-паттерна снимаются
+   * счётчики ровно тех блоков, на которые он раскрылся при регистрации.
    */
   public unregisterUsage = (blockName: string) => {
     if (isBlockPattern(blockName)) {
-      const expanded = this.expandPattern(blockName)
-      for (let i = 0; i < expanded.length; i++) {
-        this.decrementUsage(expanded[i])
-      }
+      // Первой снимается самая ранняя развёртка: лоадеры только добавляются,
+      // поэтому она наименьшая, и чужой счётчик раньше времени не обнулится.
+      this.patternUsages.get(blockName)?.shift()?.forEach(this.decrementUsage)
       return
     }
 
@@ -759,18 +792,43 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
   private incrementUsage = (blockName: string) => {
     const count = this.blockUsageCounters.get(blockName) || 0
     this.blockUsageCounters.set(blockName, count + 1)
+    this.unownedBlocks.delete(blockName)
   }
 
   private decrementUsage = (blockName: string) => {
-    const count = this.blockUsageCounters.get(blockName) || 0
-    if (count <= 1) {
-      this.blockUsageCounters.delete(blockName)
-      if (this.unloadUnusedBlocks) {
-        this.unloadBlockAllLocales(blockName)
-      }
-    }
-    else {
+    const count = this.blockUsageCounters.get(blockName)
+    if (!count) return
+
+    if (count > 1) {
       this.blockUsageCounters.set(blockName, count - 1)
+      return
+    }
+
+    this.blockUsageCounters.delete(blockName)
+    if (this.unloadUnusedBlocks) this.releaseBlock(blockName)
+  }
+
+  /**
+   * Выгрузить неиспользуемый блок во всех локалях — вместе со всем поддеревом,
+   * в котором он лежит.
+   *
+   * Блоки одного поддерева выгрузить порознь нельзя: словарь не помнит, чей
+   * лоадер принёс ключ, и предок остался бы «загруженным» с дырой на месте
+   * потомка. Поэтому выгружается самый верхний загруженный блок, и только когда
+   * в его поддереве и выше по пути никому ничего не нужно: лишний килобайт
+   * дешевле сырых ключей на экране.
+   */
+  private releaseBlock = (blockName: string): void => {
+    const inUse = [...this.blockUsageCounters.keys(), ...this.unownedBlocks]
+
+    for (const [locale, loaded] of this.loadedBlocks) {
+      const names = [...loaded]
+      const roots = names.filter(name =>
+        sharesSubtree(name, blockName) && !names.some(other => name.startsWith(`${other}.`)))
+
+      for (const root of roots) {
+        if (!inUse.some(name => sharesSubtree(name, root))) this.unloadBlock(root, locale)
+      }
     }
   }
 
@@ -778,6 +836,9 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
    * Выгрузить блок из памяти: удалить поддерево сообщений, инвалидировать
    * кэш компиляции и сбросить отметку о загрузке (следующий `loadBlock`
    * загрузит блок заново).
+   *
+   * Вместе с поддеревом снимаются отметки вложенных блоков: их сообщения
+   * удалены тоже.
    *
    * Ограничение: если блок был загружен через родительский лоадер
    * (например, `pages.articles` резолвится в `pages`), выгружать нужно
@@ -799,12 +860,26 @@ export class FintI18n<Schema extends MessageSchemaConstraint = any> {
     }
 
     this.invalidateCompiled(targetLocale, blockName)
-    this.loadedBlocks.get(targetLocale)?.delete(blockName)
+
+    const loaded = this.loadedBlocks.get(targetLocale)
+    for (const name of loaded ?? []) {
+      if (name === blockName || name.startsWith(`${blockName}.`)) loaded!.delete(name)
+    }
+    this.forgetUnowned()
   }
 
-  private unloadBlockAllLocales = (blockName: string): void => {
-    for (const locale of this.loadedBlocks.keys()) {
-      this.unloadBlock(blockName, locale)
+  /**
+   * Снять отметки с блоков, которых больше нет: выгружены во всех локалях либо
+   * загрузка не удалась. Иначе они держали бы в памяти соседей по поддереву.
+   */
+  private forgetUnowned = (): void => {
+    const loading = [...this.loadingBlocks.keys()].map(key => key.slice(key.indexOf(':') + 1))
+
+    for (const name of this.unownedBlocks) {
+      const alive = loading.some(other => sharesSubtree(other, name))
+        || [...this.loadedBlocks.keys()].some(locale => this.isBlockLoaded(name, locale))
+
+      if (!alive) this.unownedBlocks.delete(name)
     }
   }
 }

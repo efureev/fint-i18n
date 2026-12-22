@@ -29,8 +29,8 @@ export interface RetryOptions {
   /** Всего попыток, включая первую. По умолчанию 3. */
   attempts?: number
   /**
-   * Пауза перед попыткой номер `attempt` (нумерация с 1), в миллисекундах.
-   * По умолчанию 100 · 2^(attempt−1): 100, 200, 400…
+   * Пауза после неудачной попытки номер `attempt` (нумерация с 1), в
+   * миллисекундах. По умолчанию 100 · 2^(attempt−1): 100, 200, 400…
    */
   backoff?: (attempt: number) => number
   /**
@@ -55,7 +55,8 @@ export interface FintI18nOptions {
   /**
    * Выгружать блок из памяти (сообщения + кэш компиляции), когда счётчик
    * его использований опускается до нуля (unmount последнего компонента,
-   * вызвавшего `useI18nScope` с этим блоком). По умолчанию выключено.
+   * вызвавшего `useI18nScope` с этим блоком). Блок, который делит поддерево с
+   * ещё используемым, остаётся в памяти. По умолчанию выключено.
    */
   unloadUnusedBlocks?: boolean
 }
@@ -95,8 +96,10 @@ type IsAny<T> = 0 extends 1 & T ? true : false
  */
 export type MessageSchemaConstraint = Record<string, any>
 
-/** Объект, все ключи которого — ключи форм, адресуется целиком, а не по частям. */
-type IsPluralForms<T> = [keyof T] extends [PluralFormKey] ? true : false
+/** Строки под ключами форм адресуются целиком, а не по частям. */
+type IsPluralForms<T> = [keyof T] extends [PluralFormKey]
+  ? ([T[keyof T]] extends [string | undefined] ? true : false)
+  : false
 
 /**
  * Все листовые ключи схемы в dot-нотации:
@@ -106,10 +109,10 @@ type IsPluralForms<T> = [keyof T] extends [PluralFormKey] ? true : false
  */
 export type MessageKeys<S> = S extends object
   ? { [K in keyof S & string]:
-      S[K] extends (...args: any[]) => any
+      NonNullable<S[K]> extends (...args: any[]) => any
         ? K
-        : S[K] extends object
-          ? (IsPluralForms<S[K]> extends true ? K : `${K}.${MessageKeys<S[K]>}`)
+        : NonNullable<S[K]> extends object
+          ? (IsPluralForms<NonNullable<S[K]>> extends true ? K : `${K}.${MessageKeys<NonNullable<S[K]>>}`)
           : K
   }[keyof S & string]
   : never

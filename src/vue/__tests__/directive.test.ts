@@ -208,4 +208,29 @@ describe('v-t: getSSRProps', () => {
 
     expect(directive.getSSRProps!({ value: undefined } as any, null as any)).toEqual({})
   })
+
+  it('.preserve на сервере оставляет содержимое элемента, как и на клиенте', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    const directive = createVTDirective(i18n) as ObjectDirective
+
+    expect(directive.getSSRProps!({ value: 'no.key', modifiers: { preserve: true } } as any, null as any)).toEqual({})
+    expect(directive.getSSRProps!({ value: 'no.key', modifiers: {} } as any, null as any)).toEqual({ textContent: 'no.key' })
+  })
+
+  it('не пересоздаёт текстовый узел, если текст не изменился', async () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'common', { hello: 'Hello' })
+    const wrapper = mount(defineComponent({
+      directives: { t: createVTDirective(i18n) },
+      props: { n: { type: Number, required: true } },
+      template: '<p v-t="\'common.hello\'" :data-n="n"></p>',
+    }), { props: { n: 1 } })
+    const node = wrapper.element.firstChild
+
+    await wrapper.setProps({ n: 2 })
+    await nextTick()
+
+    expect(wrapper.attributes('data-n')).toBe('2')
+    expect(wrapper.element.firstChild).toBe(node)
+  })
 })

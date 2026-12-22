@@ -53,7 +53,7 @@ import { en, es, ru } from './i18n/messages'
 // //   const loaders = [...coreMessages, singlePackage, ...appMessages]
 
 // Optional typed message schema: passing it to `createFintI18n<Schema>()` gives
-// `t()` autocompletion and typo-checking for these literal keys, while still
+// `t()` autocompletion for these literal keys, while still
 // accepting arbitrary strings for dynamically built keys (lazy blocks, etc.).
 type PlaygroundMessages = {
   common: {

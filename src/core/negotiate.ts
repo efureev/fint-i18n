@@ -11,13 +11,24 @@ export function baseLanguage(tag: string): string | undefined {
 }
 
 /**
+ * Тег без последнего подтега: `zh-Hant-TW` → `zh-Hant` → `zh`. Усечение по
+ * одному, а не сразу до языка: иначе тайваньский читатель получал бы
+ * упрощённую письменность при наличии традиционной.
+ */
+export function parentTag(tag: string): string | undefined {
+  const dash = tag.lastIndexOf('-')
+
+  return dash > 0 ? tag.slice(0, dash) : undefined
+}
+
+/**
  * Выбрать локаль из доступных под запрошенные.
  *
  * Порядок запроса важнее точности совпадения: из `['ru-RU', 'en']` при
  * доступных `['en', 'ru']` победит `ru`, а не точное `en`. Каждый запрошенный
- * тег проходит полный каскад — точное совпадение, базовый язык (`ru-RU` → `ru`),
- * любой региональный вариант (`ru` → `ru-RU`) — и только потом наступает
- * очередь следующего.
+ * тег проходит полный каскад — точное совпадение, любой более подробный вариант
+ * (`ru` → `ru-RU`), затем то же самое без последнего подтега (`ru-RU` → `ru`) —
+ * и только потом наступает очередь следующего.
  *
  * ```ts
  * const locale = negotiateLocale(navigator.languages, i18n.getAvailableLocales(), 'en')
@@ -41,22 +52,15 @@ export function negotiateLocale(
     if (!byLower.has(lower)) byLower.set(lower, locale)
   }
 
-  for (const tag of tags) {
-    const lower = tag.toLowerCase()
+  for (const requestedTag of tags) {
+    for (let tag: string | undefined = requestedTag.toLowerCase(); tag; tag = parentTag(tag)) {
+      const exact = byLower.get(tag)
+      if (exact !== undefined) return exact
 
-    const exact = byLower.get(lower)
-    if (exact !== undefined) return exact
-
-    const base = baseLanguage(lower)
-    if (base !== undefined) {
-      const byBase = byLower.get(base)
-      if (byBase !== undefined) return byBase
-    }
-
-    // Обратное направление: запрошен `ru`, а есть только `ru-RU`.
-    const prefix = `${base ?? lower}-`
-    for (const [candidateLower, candidate] of byLower) {
-      if (candidateLower.startsWith(prefix)) return candidate
+      // Обратное направление: запрошен `ru`, а есть только `ru-RU`.
+      for (const [candidateLower, candidate] of byLower) {
+        if (candidateLower.startsWith(`${tag}-`)) return candidate
+      }
     }
   }
 

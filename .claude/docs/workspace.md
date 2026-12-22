@@ -24,7 +24,9 @@ yarn codemod:plurals <пути> [--write] [--locale=ru] [--positional]
                          # словари с `|`-плюрализацией 0.4.0 → формы-объект;
                          # без --write только отчёт, размеченное конвертируется
                          # автоматически, остальное отдаётся человеку
-yarn size                # сборка + гейт бюджета размера (size-budget.json)
+yarn size                # сборка + гейт бюджета размера (size-budget.json);
+                         # сдвиг бюджета обосновывается в сообщении коммита,
+                         # прошлые обоснования — git log -p size-budget.json
 yarn size:check          # только гейт, по уже собранному dist
 yarn check:devtools      # гейт: код devtools не достижим ни из одного прод-entry
                          # (по графу импортов собранного dist)
@@ -39,7 +41,7 @@ yarn test:coverage:playground
 
 # сборка и анализ
 yarn build               # vite build + vue-tsc -p tsconfig.build.json (d.ts)
-yarn build:analyze       # ANALYZE=true → analysis/stats.{html,json,md}
+yarn build:analyze       # ANALYZE=true → dist/analysis/stats.{html,json,md}
 yarn bench               # → dist/analysis/bench-results.json
 
 # публикуемая поверхность (dist в .gitignore — только --pack npm)
@@ -55,9 +57,12 @@ src/
   core/                 рантайм без компонентных API Vue
     instance.ts           FintI18n: t, loadBlock, setLocale, счётчики, merge
     loader-registry.ts    нормализация лоадеров, восходящий резолвинг, wildcard
+    negotiate.ts          подбор локали: negotiateLocale, parseAcceptLanguage,
+                          усечение подтегов (parentTag)
     compiler.ts           JIT-компиляция шаблонов (без new Function)
     hooks.ts              HookManager + типы FintI18nHooks
-    message-utils.ts      deepMerge, getMessageValue, mergeMessageValues
+    message-utils.ts      deepMerge, ensureBranch, getMessageValue,
+                          mergeMessageValues
     translate-params.ts   нормализация параметров t()
     plural.ts             формы CLDR: selectPluralCategory, compilePluralForms
     format.ts             Intl-обёртки с кэшем: formatNumber/formatDate,
@@ -82,8 +87,15 @@ src/
     internals.ts          единственное место, читающее приватные поля инстанса
     bridge.ts             window.__FINT_I18N_DEVTOOLS__ — консоль и e2e
     dev-server.ts         клиент к плагину dev-сервера
+    actions.ts            правка словаря на лету, заготовка из промахов
+    metrics.ts            счётчики t(), длительности; подписка только по запросу
+    modes.ts              режимы keys / pseudo
+    simulator.ts          задержки и отказы лоадеров
+    vue-devtools.ts       мост к расширению Vue Devtools (ленивый чанк)
+    overlay/              панель внутри приложения (ленивый чанк)
   vite/                 плагин dev-сервера (node): запись ключей в словари
-bench/core.bench.ts     горячий путь: compileTemplate, t()
+bench/                  core.bench.ts — горячий путь: compileTemplate, t();
+                        dictionary.bench.ts — словарь на 5000 ключей
 playground/             витрина (GitHub Pages), алиасы на src/**
 playground-ssr/         SSR-витрина: renderToString → снимок → гидрация
   server.mjs              node-сервер без зависимостей, dev и --prod

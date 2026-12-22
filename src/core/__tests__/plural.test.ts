@@ -240,3 +240,15 @@ describe('plural through t()', () => {
     expect(i18n.t('cart.items', { n: 1 })).toBe('1 штука')
   })
 })
+
+describe('пространство имён с ключами-категориями', () => {
+  it('объекты под one/other — вложенные ключи, а не набор форм', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'tabs', { one: { title: 'First' }, other: { title: 'Rest' } })
+
+    expect(i18n.t('tabs.one.title')).toBe('First')
+    expect(i18n.te('tabs')).toBe(false)
+    expect(i18n.t('tabs')).toBe('tabs')
+    expect(i18n.tm('tabs')).toEqual({ one: { title: 'First' }, other: { title: 'Rest' } })
+  })
+})

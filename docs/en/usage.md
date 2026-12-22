@@ -8,10 +8,11 @@ To work within components, use the `useFintI18n` composable.
 
 ```vue
 <script setup>
+import { ref } from 'vue'
 import { useFintI18n } from '@feugene/fint-i18n/vue'
 
-// Get the translation method and a reactive reference to the current language
-const { t, locale } = useFintI18n()
+// The translation method, the current language (read-only by convention) and the switch
+const { t, locale, setLocale } = useFintI18n()
 
 // Parameters for t() can be regular values or reactive (Ref)
 const name = ref('John')
@@ -22,12 +23,9 @@ const name = ref('John')
     <!-- Simple key (block 'common', key 'welcome') -->
     <h1>{{ t('common.welcome', { name }) }}</h1>
     
-    <button @click="locale = 'ru'">
-RU
-</button>
-    <button @click="locale = 'en'">
-EN
-</button>
+    <p>{{ locale }}</p>
+    <button @click="setLocale('ru')">RU</button>
+    <button @click="setLocale('en')">EN</button>
   </div>
 </template>
 ```
@@ -52,7 +50,7 @@ The library registers a global property `$t`, available in all component templat
 
 ### Directive `v-t`
 
-The `v-t` directive allows you to set an element's text content declaratively. It is optimized for performance (minimizing unnecessary DOM updates).
+The `v-t` directive allows you to set an element's text content declaratively. It writes to the DOM only when the text has actually changed.
 
 ```html
 <!-- Simple key -->

@@ -10,7 +10,7 @@
 Запуск:
 
 ```bash
-yarn --cwd fint-i18n bench
+yarn bench
 ```
 
 Что делает команда:
@@ -50,7 +50,7 @@ yarn --cwd fint-i18n bench
 ## Во что пакет обходится потребителю
 
 ```bash
-yarn --cwd fint-i18n build && yarn --cwd fint-i18n size:consumer
+yarn build && yarn size:consumer
 ```
 
 `scripts/check-size.mjs` и `scripts/consumer-size.mjs` меряют разное, и различие
@@ -72,7 +72,7 @@ yarn --cwd fint-i18n build && yarn --cwd fint-i18n size:consumer
 Запуск:
 
 ```bash
-yarn --cwd fint-i18n build:analyze
+yarn build:analyze
 ```
 
 Что делает команда:
@@ -98,8 +98,8 @@ yarn --cwd fint-i18n build:analyze
 Минимальный цикл после изменения рантайма:
 
 ```bash
-yarn --cwd fint-i18n bench
-yarn --cwd fint-i18n build:analyze
+yarn bench
+yarn build:analyze
 ```
 
 Это даёт ответ на два разных вопроса:

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { watchEffect } from 'vue'
 import { createFintI18n } from '../instance'
 
 describe('compilation cache invalidation', () => {
@@ -80,6 +81,39 @@ describe('compilation cache invalidation', () => {
     await i18n.loadBlock('a')
 
     expect(i18n.t('a.k')).toBe('gen 2')
+  })
+
+  it('invalidates a set of plural forms when one of its forms is replaced', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'cart', { files: { one: '{n} file', other: '{n} files' } })
+    expect(i18n.t('cart.files', { n: 5 })).toBe('5 files')
+
+    i18n.mergeMessages('en', 'cart.files.other', '{n} documents')
+
+    expect(i18n.t('cart.files', { n: 5 })).toBe('5 documents')
+  })
+
+  it('forgets a message that a deeper block has turned into a namespace', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'pages', { articles: 'Articles' })
+    expect(i18n.t('pages.articles')).toBe('Articles')
+
+    i18n.mergeMessages('en', 'pages.articles.list', { title: 'T' })
+
+    expect(i18n.te('pages.articles')).toBe(false)
+    expect(i18n.t('pages.articles.list.title')).toBe('T')
+  })
+
+  it('a synchronous effect does not put the old message back into the cache', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'a', { b: 'old', c: 'old' })
+    let seen = ''
+    watchEffect(() => { seen = `${i18n.t('a.b')} ${i18n.t('a.c')}` }, { flush: 'sync' })
+
+    i18n.mergeMessages('en', 'a', { b: 'new', c: 'new' })
+
+    expect(seen).toBe('new new')
+    expect(i18n.t('a.b')).toBe('new')
   })
 
   it('handles a top-level key with no dot', () => {

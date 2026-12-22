@@ -169,7 +169,7 @@ To choose the starting tag from what the user actually prefers, use
 The package is written entirely in TypeScript and provides excellent DX out of the box. If you use `Volar` (or the `Vue - Official` extension), you will get type support in templates for global properties such as `$t`.
 
 > [!TIP]
-> For maximum performance, the library uses JIT compilation. This means your string templates will be turned into optimized JS functions immediately after loading.
+> For maximum performance, the library uses JIT compilation. A string template is turned into a JS function the first time its key is used and is served from a cache afterwards; loading a large block compiles nothing.
 
 ### Migration: global type augmentation is now opt-in
 

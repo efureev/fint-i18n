@@ -59,9 +59,8 @@ export function createVTDirective(i18n: FintI18n): Directive<HTMLElement, VTDire
       }
     },
     getSSRProps(binding) {
-      const parsed = parseBindingValue(binding.value)
-      if (!parsed) return {}
-      return { textContent: i18n.t(parsed.key, parsed.params) }
+      const text = resolveText(binding, i18n)
+      return text === undefined ? {} : { textContent: text }
     },
   }
 }
@@ -76,15 +75,21 @@ function parseBindingValue(value: VTDirectiveValue | undefined): { key: string, 
   return null
 }
 
-function update(el: HTMLElement, binding: DirectiveBinding<VTDirectiveValue>, i18n: FintI18n) {
+/** Новый текст элемента; `undefined` — оставить как есть. Одно правило для сервера и клиента. */
+function resolveText(binding: DirectiveBinding<VTDirectiveValue>, i18n: FintI18n): string | undefined {
   const parsed = parseBindingValue(binding.value)
-  if (!parsed) return
+  if (!parsed) return undefined
 
   const result = i18n.t(parsed.key, parsed.params)
+  const missing = result === parsed.key
 
-  if (result === parsed.key && (binding.modifiers as VTDirectiveModifiers).preserve) {
-    return
-  }
+  return missing && (binding.modifiers as VTDirectiveModifiers).preserve ? undefined : result
+}
 
-  el.textContent = result
+function update(el: HTMLElement, binding: DirectiveBinding<VTDirectiveValue>, i18n: FintI18n) {
+  const text = resolveText(binding, i18n)
+
+  // Запись `textContent` пересоздаёт текстовый узел даже при том же тексте, а
+  // эффект срабатывает на каждый ре-рендер родителя.
+  if (text !== undefined && el.textContent !== text) el.textContent = text
 }

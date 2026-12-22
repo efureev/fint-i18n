@@ -6,8 +6,8 @@
 
 [Русская версия (Russian version)](./README.ru.md)
 
-Localization for Vue 3 that loads only the dictionary the current screen needs — in **5.2 KB** with **zero
-dependencies**.
+Localization for Vue 3 that loads only the dictionary the current screen needs — in **5.8 KB** with **zero
+runtime dependencies**.
 
 ## By the numbers
 
@@ -16,10 +16,10 @@ dependencies**.
 
 | What you import                            | Cost       |
 |--------------------------------------------|------------|
-| `createFintI18n` + `t()`                   | **5.2 KB** |
-| + Vue layer: plugin, `useI18nScope`, `v-t` | **5.9 KB** |
-| + `n()` / `d()` formatting                 | **6.3 KB** |
-| + SSR snapshot and `PersistencePlugin`     | **7.0 KB** |
+| `createFintI18n` + `t()`                   | **5.8 KB** |
+| + Vue layer: plugin, `useI18nScope`, `v-t` | **6.6 KB** |
+| + `n()` / `d()` formatting                 | **7.0 KB** |
+| + SSR snapshot and `PersistencePlugin`     | **7.8 KB** |
 
 **Speed** — `yarn bench`, Apple M5 Pro, Node 26:
 
@@ -30,8 +30,8 @@ dependencies**.
 | One `t()` with two placeholders                                     | **64 ns**                      |
 | `n()` with a cached formatter vs. constructing `Intl.NumberFormat`  | **0.29 µs** vs. 6.8 µs         |
 
-Size is a CI gate: [`size-budget.json`](./size-budget.json) fails the build when a byte creeps in, and every budget that
-moved carries its justification in the file. The benchmarks run in CI too, but only for information — shared runners are
+Size is a CI gate: [`size-budget.json`](./size-budget.json) fails the build when a byte creeps in, and moving a budget
+takes a justification in the same commit. The benchmarks run in CI too, but only for information — shared runners are
 too noisy to gate on.
 
 ## Why this one
@@ -45,8 +45,9 @@ too noisy to gate on.
   inside the string. A `|` in your text stays a `|`, and nothing silently splits a translation in half.
 - **Tree-shaking per locale.** Locales are separate exports, so only the languages you list reach the bundle.
   `sideEffects: false` throughout.
-- **Typed keys without losing dynamic ones.** A schema generic gives autocompletion and typo-checking for literal keys
-  while `t()` still accepts strings you build at runtime.
+- **Typed keys without losing dynamic ones.** A schema generic gives autocompletion for literal keys while `t()` still
+  accepts strings you build at runtime. Typos are caught by `fint-i18n-check-messages`, which compares the code with the
+  dictionaries.
 
 ## Install
 
@@ -54,7 +55,8 @@ too noisy to gate on.
 npm i @feugene/fint-i18n     # yarn add / pnpm add
 ```
 
-Vue 3.5+, ESM only. `vue` is the single peer dependency; there are no others.
+Vue 3.5+, ESM only. `vue` is the only required peer dependency; `@vue/devtools-api` is optional and needed
+only for the Vue Devtools integration.
 
 ## In a minute
 
@@ -81,7 +83,8 @@ app.mount('#app')
 <script setup>
   import {useFintI18n, useI18nScope} from '@feugene/fint-i18n/vue'
 
-  // The blocks this component needs — loaded on mount, unloaded when it goes away.
+  // The blocks this component needs: loaded before the first render, counted while it is mounted.
+  // With `unloadUnusedBlocks: true` a block is freed when the last component using it goes away.
   await useI18nScope(['common', 'auth'])
 
   const {t, locale, setLocale} = useFintI18n()
@@ -110,9 +113,9 @@ see [Defining messages](./docs/en/defining-messages.md) for the merge order and 
 | **Numbers and dates** | `n()` / `d()` over `Intl` with formatter caching, in a separate module                              |
 | **SSR**               | a state snapshot on the server, hydration on the client, no refetch                                 |
 | **Introspection**     | `te()` — does a translation exist; `tm()` — a whole subtree as data                                 |
-| **Extension**         | 7 hooks, plugins with `install`/`uninstall`, `dispose()` releasing everything                       |
+| **Extension**         | 10 hooks, plugins with `install`/`uninstall`, `dispose()` releasing everything                       |
 | **Interop**           | bridge to `vue-i18n` for a gradual migration                                                        |
-| **Tooling**           | CLI checks that locales agree with each other and with the code                                     |
+| **Tooling**           | CLI checks that locales agree with each other and with the code; an in-app devtools panel, 0 bytes in production |
 
 Everything is opt-in: what you do not import, you do not pay for.
 

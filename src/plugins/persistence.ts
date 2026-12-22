@@ -43,9 +43,25 @@ export class PersistencePlugin implements FintI18nPlugin {
     return available.length > 0 ? available : null
   }
 
+  /**
+   * Само обращение к `localStorage` бросает, когда хранилище запрещено
+   * настройками браузера или страница живёт на opaque origin. Приложение от
+   * этого падать не должно — выбор локали просто не переживёт перезагрузку.
+   */
+  private resolveStorage(): Storage | undefined {
+    if (this.options.storage) return this.options.storage
+
+    try {
+      return typeof window !== 'undefined' ? window.localStorage : undefined
+    }
+    catch {
+      return undefined
+    }
+  }
+
   install(i18n: FintI18n) {
     const storageKey = this.options.key!
-    const storage = this.options.storage || (typeof window !== 'undefined' ? window.localStorage : undefined)
+    const storage = this.resolveStorage()
 
     if (!storage || typeof storage.getItem !== 'function') return
 
@@ -79,13 +95,17 @@ export class PersistencePlugin implements FintI18nPlugin {
 
     // Load initial locale
     const saved = resolveStored(storage.getItem(storageKey))
-    if (saved !== null && saved !== i18n.locale.value) {
-      void i18n.setLocale(saved)
-    }
+    if (saved !== null) void i18n.setLocale(saved)
 
     // Save on change
     this.offLocaleChange = i18n.hooks.on('onLocaleChange', ({ locale }) => {
-      storage.setItem(storageKey, locale)
+      try {
+        storage.setItem(storageKey, locale)
+      }
+      catch {
+        // Квота или приватный режим. Локаль уже переключена, и отклонять из-за
+        // этого `setLocale()` нельзя.
+      }
     })
 
     // Sync tabs
@@ -94,9 +114,7 @@ export class PersistencePlugin implements FintI18nPlugin {
         if (event.key !== storageKey) return
 
         const next = resolveStored(event.newValue)
-        if (next !== null && next !== i18n.locale.value) {
-          void i18n.setLocale(next)
-        }
+        if (next !== null) void i18n.setLocale(next)
       }
       window.addEventListener('storage', this.storageListener)
     }

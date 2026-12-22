@@ -34,7 +34,7 @@ interface FintI18nOptions {
 
 interface RetryOptions {
     attempts?: number;                 // Всего попыток, включая первую (по умолчанию 3)
-    backoff?: (attempt: number) => number; // Пауза в мс перед попыткой `n` (по умолчанию 100·2^(n−1))
+    backoff?: (attempt: number) => number; // Пауза в мс после неудачной попытки `n` (по умолчанию 100·2^(n−1))
     timeout?: number;                  // Потолок ожидания одной попытки, мс
 }
 ```
@@ -204,7 +204,7 @@ interface I18nScopeSync extends I18nScope {
 реактивны, поэтому UI обновится автоматически).
 
 Отказавший блок не оставляет скоуп в вечной загрузке: `ready` становится `true` в любом случае, а причина попадает в
-`error` (и дополнительно репортится в `console.error`). Спиннер гейтите по `ready`, запасной вариант — по `error`.
+`error` (и дополнительно идёт в хук `onError`, а без подписчиков — в `console.error`). Спиннер гейтите по `ready`, запасной вариант — по `error`.
 
 ### `useI18nFormat()`
 
@@ -215,7 +215,7 @@ function useI18nFormat(): I18nFormatters;
 
 interface I18nFormatters {
     n: (value: number | bigint, options?: Intl.NumberFormatOptions) => string;
-    d: (value: Date | number | string, options?: Intl.DateTimeFormatOptions) => string;
+    d: (value: Date | number | string | null | undefined, options?: Intl.DateTimeFormatOptions) => string;
 }
 ```
 
@@ -281,7 +281,7 @@ interface TranslateOptions {
 
 Сменяет текущую локаль приложения. Перед переключением дожидается загрузки зарегистрированных, но ещё не загруженных
 блоков для целевой локали — чтобы не показывать сырые ключи. Конкурентные вызовы схлопываются: применяется только
-последняя запрошенная локаль.
+последняя запрошенная локаль. Запрос текущей локали тоже считается: он отменяет переход, который ещё грузит блоки.
 
 ```typescript
 declare function setLocale(locale: Locale): Promise<void>;
@@ -307,6 +307,7 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 - Сначала ищется точный `blockName`.
 - Если точный block не найден и имя содержит точку, ищется ближайший parent block (`pages.articles.comments` →
   `pages.articles` → `pages`).
+- Если у локали есть подтеги, а такого лоадера нет, они отбрасываются по одному: `zh-Hant-TW` → `zh-Hant` → `zh`.
 - Если для блока найден массив loaders, они выполняются последовательно.
 
 ### `addLoaders(source)`
@@ -318,13 +319,12 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 declare function addLoaders(source: LocaleLoaderSource): void;
 ```
 
-> Паттерны, развёрнутые более ранним вызовом, пересчитываются при следующем использовании; но см. оговорку
-> в [Блоки → Wildcard-регистрация](./blocks.md#wildcard-регистрация-prefix-и-prefix): развёртка паттерна опирается на
-> лоадеры, известные на момент развёртки.
+> При следующем использовании паттерн развернётся заново и подхватит новые блоки. Уже сделанная регистрация при этом не
+> расширяется — см. [Блоки → Wildcard-регистрация](./blocks.md#wildcard-регистрация-prefix-и-prefix).
 
 ### `getKnownLocales()`
 
-Возвращает локали, известные из зарегистрированных loaders.
+Возвращает локали, известные из зарегистрированных loaders. Чтение реактивно, как и у `getAvailableLocales()`.
 
 ```typescript
 declare function getKnownLocales(): readonly Locale[];
@@ -403,7 +403,8 @@ declare function mergeMessages(locale: Locale, blockName: string, messages: Mess
 
 ### `isBlockLoaded(blockName, locale?)`
 
-Возвращает, загружен ли блок (или любой из его родителей) для указанной локали.
+Возвращает, загружен ли блок для указанной локали — сам или в составе загруженного родителя. Родитель не засчитывается,
+если блок обслужил бы более близкий лоадер: он ещё не отрабатывал.
 
 ```typescript
 declare function isBlockLoaded(blockName: string, locale?: Locale): boolean;
@@ -419,7 +420,7 @@ declare function unloadBlock(blockName: string, locale?: Locale): void;
 ```
 
 > Если блок был загружен через родительский лоадер (например, `pages.articles` резолвится в `pages`), выгружать нужно по
-> **имени загруженного (родительского) блока**.
+> **имени загруженного (родительского) блока**. Уходит всё поддерево, вместе с отметками вложенных блоков.
 
 ### Подсчёт использований: `registerUsage` / `registerBlocks` / `unregisterUsage`
 
@@ -432,8 +433,9 @@ declare function registerBlocks(blockNames: string[]): void; // registerUsage д
 declare function unregisterUsage(blockName: string): void;   // -1 (поддерживает паттерны)
 ```
 
-Wildcard-паттерны (`prefix.*`, `prefix.**`) разворачиваются в конкретные имена блоков через общий кэш, поэтому
-`unregisterUsage` снимает счётчики ровно у тех child-блоков, которым их поднял `registerUsage`.
+Wildcard-паттерны (`prefix.*`, `prefix.**`) разворачиваются в конкретные имена блоков. `unregisterUsage` снимает
+счётчики ровно у тех child-блоков, которым их поднял `registerUsage`, даже если между ними `addLoaders()` расширил
+паттерн. `unregisterUsage` без парной регистрации ничего не делает.
 
 ### `loadUsedBlocks(locale)`
 
@@ -482,7 +484,7 @@ declare function on<K extends keyof FintI18nHooks>(name: K, fn: FintI18nHooks[K]
 | Хук               | Payload                       | Когда                                                                          |
 |-------------------|-------------------------------|--------------------------------------------------------------------------------|
 | `afterInit`       | `void`                        | Эмитится синхронно в конце конструктора (успевают подписаться только плагины). |
-| `onLocaleChange`  | `{ locale, previous }`        | После смены активной локали.                                                   |
+| `onLocaleChange`  | `{ locale, previous }`        | После смены активной локали. С `previous === locale` — когда незавершённый переход отменён возвратом. |
 | `beforeLoadBlock` | `{ block, locale }`           | Перед запуском loaders блока.                                                  |
 | `afterLoadBlock`  | `{ block, locale, messages }` | После завершения загрузки блока.                                               |
 | `onMissingKey`    | `{ key, locale }`             | Ключ не удалось разрешить (дедуп по `locale:key`).                             |
@@ -789,7 +791,7 @@ function createFormatters(getLocale: () => Locale): I18nFormatters;
 
 function formatNumber(locale: Locale, value: number | bigint, options?: Intl.NumberFormatOptions): string;
 
-function formatDate(locale: Locale, value: Date | number | string, options?: Intl.DateTimeFormatOptions): string;
+function formatDate(locale: Locale, value: Date | number | string | null | undefined, options?: Intl.DateTimeFormatOptions): string;
 
 function getNumberFormat(locale: Locale, options?: Intl.NumberFormatOptions): Intl.NumberFormat;
 
@@ -813,7 +815,7 @@ d(Date.now(), {dateStyle: 'long'})              // "4 августа 2026 г." (
 Создание `Intl`-форматтера и есть дорогая часть — примерно в 11 раз дороже самого форматирования. Инстансы кэшируются по
 локали и опциям; `getNumberFormat`/`getDateTimeFormat` отдают закэшированный инстанс для `formatToParts` и подобного.
 
-Кэш ограничен (64 записи на каждый вид) и при переполнении сбрасывается целиком, поэтому генерируемые опции не могут
+Кэш ограничен (64 записи на каждый вид) и при переполнении вытесняет случайную запись, поэтому генерируемые опции не могут
 растить его бесконечно.
 
 ### Краевые случаи
@@ -857,8 +859,9 @@ const i18n = createFintI18n({ locale, fallbackLocale: 'en', loaders });
 следующего:
 
 1. точное совпадение;
-2. базовый язык — `ru-RU` находит `ru`;
-3. любой регион того же языка — `ru` находит `ru-RU`.
+2. более подробный вариант того же тега — `ru` находит `ru-RU`;
+3. те же два шага без последнего подтега — `ru-RU` находит `ru`, а `zh-Hant-HK`
+   ищет `zh-Hant` раньше, чем `zh`, поэтому письменность не теряется.
 
 **Порядок запроса важнее точности.** Из `['ru-RU', 'en']` при доступных
 `['en', 'ru']` получится `ru`, а не `en`: первый тег — более сильное
@@ -930,7 +933,7 @@ const i18n = createFintI18n({
   loaders,
   retry: {
     attempts: 3,                          // всего, включая первую
-    backoff: attempt => 100 * 2 ** attempt, // мс перед попыткой `attempt + 1`
+    backoff: attempt => 100 * 2 ** attempt, // мс после неудачной попытки `attempt`: 200, 400
     timeout: 5000,                        // потолок одной попытки
   },
 })
@@ -947,8 +950,8 @@ const i18n = createFintI18n({
 - **Промис блока остаётся тем же.** Повторы происходят внутри него, поэтому
   конкурентные `loadBlock()` по-прежнему делят один промис, и лоадер не
   вызывается дважды параллельно.
-- **Наружу выходит только итоговый отказ.** Промежуточные попытки не
-  репортятся; отклонение несёт последнюю ошибку, `onError` срабатывает один раз.
+- **Наружу выходит только итоговый отказ.** Отклонение несёт последнюю
+  ошибку, `onError` срабатывает один раз. Промежуточные отказы идут в хук `onRetry`.
 - **`dispose()` прерывает цикл.** Инстанс, освобождённый между попытками,
   повторять не продолжает.
 

@@ -9,7 +9,7 @@ A **block** is a named set of messages. For example: `auth`, `admin`, `common`, 
 Advantages of using blocks:
 1. **Isolation**: Keys in different blocks do not conflict.
 2. **Lazy Loading**: You can load translations for a specific page only when the user navigates to it.
-3. **Performance**: The engine looks for keys within the target block first, which is faster than searching through a giant global object.
+3. **Initial bundle size**: A dictionary ships with the screen that needs it rather than with the entry chunk.
 
 ## Working with Blocks
 
@@ -59,7 +59,7 @@ t('app.welcome')
 t('app.buttons.save')
 ```
 
-The library **requires** that the first part of a key is always the block name. This ensures high performance during resolution (searching the Flat Map cache is O(1)).
+The library **requires** that the first part of a key is always the block name. The block name is the unit of loading and of memory: from the key alone it is clear which dictionary the text belongs to. Lookup itself does not depend on the size of the dictionary — a compiled message is found by its full key.
 
 ## Hierarchy and Partial Loading
 
@@ -86,7 +86,7 @@ When `loadBlock(blockName)` is called, the library follows these rules:
 
 1. It first searches for an **exact** match for `blockName`.
 2. If no exact match is found and the block is nested, it looks for the nearest parent block.
-3. If the locale carries a region (`ru-RU`) and neither step found anything, both are repeated for its base language (`ru`).
+3. If the locale carries subtags and neither step found anything, both are repeated with the subtags dropped one at a time: `ru-RU` → `ru`, `zh-Hant-TW` → `zh-Hant` → `zh`.
 4. If multiple loaders are registered for the found block, they are executed **sequentially**.
 
 Example:
@@ -214,12 +214,12 @@ await i18n.loadUsedBlocks('ru')
 Where the pattern works:
 
 - `i18n.registerBlocks([...])` / `i18n.registerUsage(name)` — usage counter is incremented for each matched block (not for the pattern itself).
-- `i18n.unregisterUsage(name)` — decrements the same children that the matching `registerUsage` incremented (the pattern is expanded via a shared cache).
+- `i18n.unregisterUsage(name)` — decrements exactly the children that the matching `registerUsage` incremented, even if `addLoaders()` has extended the pattern since.
 - `i18n.loadBlock('prefix.*' | 'prefix.**')` — loads all matched blocks in parallel.
 - `useI18nScope(['components.*'])` — works transparently: register → load → unregister on unmount.
 
 > [!IMPORTANT]
-> Pattern expansion is done **once across all known loaders of all locales** and cached. It relies on the set of blocks passed to `createFintI18n` at init time. Loaders added later (dynamically) won't be picked up by an existing expansion.
+> A pattern is expanded **across the loaders of all locales known at the moment of the call**. Blocks added later through `addLoaders()` join the next expansion, but not a registration that has already happened: a mounted component keeps the blocks it asked for. To pick up new ones, register or load the pattern again.
 
 > [!TIP]
 > If no blocks match, you'll see a warning:
@@ -229,13 +229,13 @@ Where the pattern works:
 
 - All block names are cached once as a single, locale-merged list.
 - A specific pattern is expanded in a single pass and cached by pattern string on the `FintI18n` instance.
-- Prefix comparison avoids `String.prototype.startsWith` and regexp — it's a per-character `charCodeAt` loop with no substring allocation.
 - Repeated `registerUsage('components.*')` calls don't re-scan the loader map — they reuse the cached list of child names.
+- `addLoaders()` drops both caches, so the next call sees the new blocks.
 
 ### When not to use it
 
 - If you only have one or two child blocks, listing them explicitly (`['components.first', 'components.second']`) is clearer and preserves TS autocomplete on block keys.
-- If your block set is built dynamically (e.g. extended via an additional package collection after startup), the pattern won't refresh automatically.
+- If your block set grows after startup (a micro-frontend calling `addLoaders()`), components already mounted with the pattern won't get the new blocks on their own.
 
 ## Merging Loaders from Multiple Packages
 
@@ -278,7 +278,22 @@ const i18n = createFintI18n({
 With `unloadUnusedBlocks: true`, when the last consumer of a block unmounts,
 the library removes its message subtree and invalidates the compiled cache
 (across all locales). The next `loadBlock` / `useI18nScope` for that block
-reloads it from the loaders. You can also unload a specific block manually:
+reloads it from the loaders.
+
+Blocks that share a subtree are freed together. A dictionary does not remember
+which loader brought a key, so while `pages` is in use, `pages.articles` stays
+in memory, and the other way round. The same goes for siblings served by one
+parent loader: `pages` is freed once neither `pages.a` nor `pages.b` is needed.
+Blocks that do not nest (`widgets.a` and `widgets.b` with loaders of their own)
+are freed independently.
+
+A block loaded without a component — by `loadBlock()` from a router guard or by
+`hydrate()` — has nobody counting its uses, so it stays in memory together with
+its subtree. Once a component requests it by its own name, the counter takes
+over and the block is freed with the last consumer. `unloadBlock()` frees it at
+any time.
+
+You can also unload a specific block manually:
 
 ```typescript
 i18n.unloadBlock('auth')          // current locale
@@ -288,3 +303,5 @@ i18n.unloadBlock('auth', 'ru')    // specific locale
 > [!NOTE]
 > If a block was loaded through a **parent** loader (e.g. `pages.articles`
 > resolved to `pages`), unload it by the loaded (parent) block name — `pages`.
+> Unloading a block takes its whole subtree with it, including nested blocks
+> loaded by their own loaders.

@@ -14,7 +14,6 @@ describe('baseLanguage', () => {
 })
 
 describe('negotiateLocale', () => {
-  // Критерий приёмки роадмапа #8.
   it('prefers request order over exactness of the match', () => {
     expect(negotiateLocale(['ru-RU', 'en'], ['en', 'ru'])).toBe('ru')
   })
@@ -38,6 +37,12 @@ describe('negotiateLocale', () => {
   it('compares case-insensitively but returns the original spelling', () => {
     expect(negotiateLocale(['RU-ru'], ['ru-RU'])).toBe('ru-RU')
     expect(negotiateLocale(['PT'], ['pt-BR'])).toBe('pt-BR')
+  })
+
+  it('drops subtags one at a time, so the script survives', () => {
+    expect(negotiateLocale('zh-Hant-HK', ['zh-Hans', 'zh-Hant'])).toBe('zh-Hant')
+    expect(negotiateLocale('zh-Hant-HK', ['zh', 'zh-Hans', 'zh-Hant-TW'])).toBe('zh-Hant-TW')
+    expect(negotiateLocale('zh-Hant-HK', ['zh'])).toBe('zh')
   })
 
   it('returns the fallback when nothing matches', () => {

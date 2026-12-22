@@ -9,10 +9,11 @@
 ```vue
 
 <script setup>
+  import {ref} from 'vue'
   import {useFintI18n} from '@feugene/fint-i18n/vue'
 
-  // Получаем метод перевода и реактивную ссылку на текущий язык
-  const {t, locale} = useFintI18n()
+  // Метод перевода, текущий язык (только для чтения, по соглашению) и переключатель
+  const {t, locale, setLocale} = useFintI18n()
 
   // Параметры для t() могут быть обычными значениями или реактивными (Ref)
   const name = ref('John')
@@ -23,12 +24,9 @@
     <!-- Простой ключ (блок 'common', ключ 'welcome') -->
     <h1>{{ t('common.welcome', { name }) }}</h1>
 
-    <button @click="locale = 'ru'">
-      RU
-    </button>
-    <button @click="locale = 'en'">
-      EN
-    </button>
+    <p>{{ locale }}</p>
+    <button @click="setLocale('ru')">RU</button>
+    <button @click="setLocale('en')">EN</button>
   </div>
 </template>
 ```
@@ -53,8 +51,8 @@
 
 ### Директива `v-t`
 
-Директива `v-t` позволяет устанавливать текстовое содержимое элемента декларативно. Она оптимизирована для
-производительности (минимизирует лишние обновления DOM).
+Директива `v-t` позволяет устанавливать текстовое содержимое элемента декларативно. Она пишет в DOM,
+только когда текст действительно изменился.
 
 ```html
 <!-- Простой ключ -->

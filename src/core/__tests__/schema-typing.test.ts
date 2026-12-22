@@ -44,6 +44,18 @@ describe('MessageKeys', () => {
     expectTypeOf<MessageKeys<S>>().toEqualTypeOf<'files'>()
   })
 
+  it('goes into a namespace whose keys merely look like form keys', () => {
+    type S = { tabs: { one: { title: string }, other: { title: string } } }
+
+    expectTypeOf<MessageKeys<S>>().toEqualTypeOf<'tabs.one.title' | 'tabs.other.title'>()
+  })
+
+  it('goes into an optional namespace', () => {
+    type S = { a?: { title: string }, tabs: { one?: { t: string }, other: { t: string } } }
+
+    expectTypeOf<MessageKeys<S>>().toEqualTypeOf<'a.title' | 'tabs.one.t' | 'tabs.other.t'>()
+  })
+
   it('treats a message function as a leaf', () => {
     type S = { greet: (params?: Record<string, any>) => string }
 

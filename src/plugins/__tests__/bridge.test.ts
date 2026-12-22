@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive, ref } from 'vue'
 import { createFintI18n } from '../../core/instance'
 import { BridgePlugin } from '../../plugins/bridge'
+import { PersistencePlugin } from '../../plugins/persistence'
 
 describe('BridgePlugin', () => {
   it('should sync locale from vue-i18n composer to fint-i18n', async () => {
@@ -78,5 +79,70 @@ describe('BridgePlugin', () => {
     expect(i18n.t('common.greeting', { name: 'John' })).toBe('Hello John')
     expect(vueI18n.t).toHaveBeenCalledWith('common.greeting', { name: 'John' })
     expect(i18n.t('common.missing')).toBe('common.missing')
+  })
+
+  it('возврат vue-i18n к прежней локали отменяет незавершённый переход', async () => {
+    let release!: (messages: { k: string }) => void
+    const vueI18n = { locale: ref('en'), t: (key: string) => key }
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [new BridgePlugin({ i18n: vueI18n })],
+      loaders: {
+        en: { a: async () => ({ k: 'en' }) },
+        ru: { a: () => new Promise((resolve) => { release = resolve }) },
+      },
+    })
+    i18n.registerUsage('a')
+    await i18n.loadBlock('a')
+
+    vueI18n.locale.value = 'ru'
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    vueI18n.locale.value = 'en'
+    release({ k: 'ru' })
+    await new Promise(resolve => setTimeout(resolve))
+
+    expect([i18n.locale.value, vueI18n.locale.value]).toEqual(['en', 'en'])
+  })
+
+  it('отмена перехода со стороны fint-i18n возвращает и vue-i18n', async () => {
+    let release!: (messages: { k: string }) => void
+    const vueI18n = { locale: ref('en'), t: (key: string) => key }
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [new BridgePlugin({ i18n: vueI18n })],
+      loaders: {
+        en: { a: async () => ({ k: 'en' }) },
+        ru: { a: () => new Promise((resolve) => { release = resolve }) },
+      },
+    })
+    i18n.registerUsage('a')
+    await i18n.loadBlock('a')
+
+    vueI18n.locale.value = 'ru'
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await i18n.setLocale('en')
+    release({ k: 'ru' })
+    await new Promise(resolve => setTimeout(resolve))
+
+    expect([i18n.locale.value, vueI18n.locale.value]).toEqual(['en', 'en'])
+  })
+
+  it('перед PersistencePlugin не мешает восстановить сохранённую локаль', async () => {
+    const stored = new Map([['fint-i18n-locale', 'ru']])
+    const storage = {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) },
+    } as Storage
+    const vueI18n = { locale: ref('en'), t: (key: string) => key }
+
+    const i18n = createFintI18n({
+      locale: 'en',
+      plugins: [
+        new BridgePlugin({ i18n: vueI18n }),
+        new PersistencePlugin({ storage, allowedLocales: ['en', 'ru'], syncTabs: false }),
+      ],
+    })
+
+    expect([i18n.locale.value, vueI18n.locale.value, stored.get('fint-i18n-locale')]).toEqual(['ru', 'ru', 'ru'])
   })
 })

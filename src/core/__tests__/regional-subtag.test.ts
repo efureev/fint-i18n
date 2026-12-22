@@ -13,7 +13,6 @@ function ruLoaders() {
 }
 
 describe('regional subtag resolution', () => {
-  // Критерий приёмки роадмапа #8.
   it('loads a block registered under the base language', async () => {
     const loaders = ruLoaders()
     const i18n = createFintI18n({ locale: 'ru-RU', loaders })
@@ -87,5 +86,19 @@ describe('regional subtag resolution', () => {
 
     await i18n.setLocale('en')
     expect(i18n.t('common.title')).toBe('Title')
+  })
+
+  it('drops subtags one at a time: zh-Hant-TW is served by zh-Hant, not zh', async () => {
+    const i18n = createFintI18n({
+      locale: 'zh-Hant-TW',
+      loaders: {
+        'zh': { common: async () => ({ title: '简体' }) },
+        'zh-Hant': { common: async () => ({ title: '繁體' }) },
+      },
+    })
+
+    await i18n.loadBlock('common')
+
+    expect(i18n.t('common.title')).toBe('繁體')
   })
 })

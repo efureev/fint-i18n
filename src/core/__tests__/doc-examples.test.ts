@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { warn } from '../hooks'
 import { createFintI18n } from '../instance'
 import { negotiateLocale, parseAcceptLanguage } from '../negotiate'
+import type { FintI18n } from '../instance'
+import type { FintI18nPlugin } from '../types'
 
 /**
  * Примеры из `docs/{en,ru}/**` выполняются здесь дословно.
@@ -175,5 +177,35 @@ describe('docs: installation → a package that reads its block through t()', ()
     // `setLocale()` догружает зарегистрированные блоки до переключения.
     await i18n.setLocale('en')
     expect(i18n.t('gr.pagination.prev')).toBe('Prev')
+  })
+})
+
+describe('docs: plugins → creating a custom plugin', () => {
+  it('runs the example as written and releases the subscription on dispose', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    class MyLoggerPlugin implements FintI18nPlugin {
+      public name = 'my-logger'
+      private off?: () => void
+
+      install(i18n: FintI18n) {
+        this.off = i18n.hooks.on('onTranslate', (data) => {
+          console.log(`[i18n] Translation of key "${data.key}": ${data.result}`)
+        })
+      }
+
+      uninstall() {
+        this.off?.()
+      }
+    }
+
+    const i18n = createFintI18n({ locale: 'en', plugins: [new MyLoggerPlugin()] })
+    i18n.mergeMessages('en', 'common', { hello: 'Hello' })
+    i18n.t('common.hello')
+    expect(log).toHaveBeenCalledWith('[i18n] Translation of key "common.hello": Hello')
+
+    i18n.dispose()
+    expect(i18n.hooks.has('onTranslate')).toBe(false)
+    log.mockRestore()
   })
 })

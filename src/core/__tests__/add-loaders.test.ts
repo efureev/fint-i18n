@@ -104,3 +104,20 @@ describe('реактивность getAvailableLocales', () => {
     expect(available.value).toEqual(['en', 'de'])
   })
 })
+
+describe('загруженный предок и более близкий лоадер', () => {
+  it('внук грузится лоадером родителя, хотя прародитель уже загружен', async () => {
+    const articles = vi.fn(async () => ({ comments: { title: 'C' } }))
+    const i18n = createFintI18n({
+      locale: 'en',
+      loaders: { en: { 'pages': async () => ({ title: 'P' }), 'pages.articles': articles } },
+    })
+
+    await i18n.loadBlock('pages')
+    expect(i18n.isBlockLoaded('pages.articles.comments')).toBe(false)
+
+    await i18n.loadBlock('pages.articles.comments')
+    expect(articles).toHaveBeenCalledTimes(1)
+    expect(i18n.t('pages.articles.comments.title')).toBe('C')
+  })
+})

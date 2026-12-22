@@ -87,12 +87,20 @@ const i18n = createFintI18n({
 ```typescript
 interface BridgeOptions {
   i18n: any; // vue-i18n instance (Composer or Legacy i18n)
+  priority?: 'fint' | 'vue-i18n'; // Who answers first when both have the key, default: 'fint'
 }
 ```
 
 #### Features
 - **Two-way Synchronization**: When the locale changes in `fint-i18n`, it automatically changes in `vue-i18n` and vice versa.
 - **Fallback Translations**: If a key is not found in `fint-i18n` blocks, the plugin will attempt to resolve it via `vue-i18n`.
+
+> [!IMPORTANT]
+> On installation the plugin applies the current `vue-i18n` locale. Together with `PersistencePlugin`, list `BridgePlugin` **first**: in the opposite order the locale of `vue-i18n` replaces the one restored from storage and is saved in its place.
+
+```typescript
+plugins: [new BridgePlugin({ i18n: vueI18n }), new PersistencePlugin()]
+```
 
 ---
 
@@ -151,21 +159,24 @@ interface HookLoggerPluginOptions {
 
 ## Creating a Custom Plugin
 
-The plugin system is built on classes that implement the `install(instance)` method. Inside this method, you can subscribe to hooks.
+The plugin system is built on classes that implement the `install(instance)` method. Inside this method, you can subscribe to hooks. Every subscription must be released in `uninstall`: that is what `dispose()` calls, and without it a per-request instance on the server leaks.
 
 ```typescript
 import type { FintI18n, FintI18nPlugin } from '@feugene/fint-i18n/core'
 
 export class MyLoggerPlugin implements FintI18nPlugin {
   public name = 'my-logger'
+  private off?: () => void
 
   install(i18n: FintI18n) {
     // Subscribing to the translation hook
-    const off = i18n.hooks.on('onTranslate', (data) => {
+    this.off = i18n.hooks.on('onTranslate', (data) => {
       console.log(`[i18n] Translation of key "${data.key}": ${data.result}`)
     })
+  }
 
-    // off() can be called later to unsubscribe
+  uninstall() {
+    this.off?.()
   }
 }
 ```
@@ -175,8 +186,8 @@ export class MyLoggerPlugin implements FintI18nPlugin {
 | Hook | Description | Data Type |
 | :--- | :--- | :--- |
 | `afterInit` | Called after instance initialization | `void` |
-| `onLocaleChange` | Called when the language changes | `{ locale: Locale, previous: Locale }` |
-| `onTranslate` (Sync) | Called at the moment of translation (in `t()`) | `{ key: string, params?: Record<string, any>, result: string }` |
+| `onLocaleChange` | Called when the language changes. With `previous === locale` — a switch still loading its blocks was cancelled by going back to the current locale | `{ locale: Locale, previous: Locale }` |
+| `onTranslate` (Sync) | Called at the moment of translation (in `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined }` |
 | `beforeLoadBlock` | Before starting to load a block | `{ block: string, locale: Locale }` |
 | `afterLoadBlock` | After a block is successfully loaded | `{ block: string, locale: Locale, messages: any }` |
 | `onMissingKey` | If a key is not found in the current locale | `{ locale: Locale, key: string }` |

@@ -160,3 +160,56 @@ describe('loadUsedBlocks: concurrent calls', () => {
     error.mockRestore()
   })
 })
+
+describe('словарь из внешнего источника', () => {
+  const probe = () => ({} as Record<string, unknown>).polluted
+
+  it('ключ __proto__ не доезжает до Object.prototype', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    const hostile = JSON.parse('{"__proto__":{"polluted":"yes"},"nested":{"__proto__":{"polluted":"yes"}}}')
+
+    i18n.mergeMessages('en', 'a', hostile)
+    i18n.mergeMessages('en', 'a.__proto__', { polluted: 'yes' })
+    i18n.mergeMessages('en', '__proto__', { polluted: 'yes' })
+    i18n.mergeMessages('__proto__', 'a', { polluted: 'yes' })
+
+    expect(probe()).toBeUndefined()
+  })
+
+  it('в том числе когда блок собирают несколько лоадеров', async () => {
+    const hostile = async () => JSON.parse('{"__proto__":{"polluted":"yes"}}')
+    const i18n = createFintI18n({ locale: 'en', loaders: { en: { a: [hostile, hostile] } } })
+
+    await i18n.loadBlock('a')
+
+    expect(probe()).toBeUndefined()
+  })
+
+  it('унаследованные имена — промахи, а не сообщения-функции', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'a', { k: 'v' })
+
+    for (const key of ['constructor', 'toString', 'a.constructor', 'a.toString', 'a.valueOf']) {
+      expect(i18n.te(key)).toBe(false)
+      expect(i18n.t(key)).toBe(key)
+    }
+  })
+
+  it('сообщение с таким именем при этом допустимо', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+    i18n.mergeMessages('en', 'a', { constructor: 'Конструктор' })
+
+    expect(i18n.t('a.constructor')).toBe('Конструктор')
+  })
+})
+
+describe('mergeMessages: лист под составным именем', () => {
+  it('кладёт строку, а не разбирает её по символам', () => {
+    const i18n = createFintI18n({ locale: 'en' })
+
+    i18n.mergeMessages('en', 'a.b', 'text')
+
+    expect(i18n.t('a.b')).toBe('text')
+    expect(i18n.te('a.b.0')).toBe(false)
+  })
+})

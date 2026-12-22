@@ -18,6 +18,9 @@ export default defineConfig({
     __FINT_I18N_VERSION__: JSON.stringify(version),
   },
   root: fileURLToPath(new URL('./', import.meta.url)),
+  // Свой кэш зависимостей: с общим `node_modules/.vite` две витрины, запущенные
+  // рядом, вытесняют пребандл друг друга, и импорты падают с «Outdated Optimize Dep».
+  cacheDir: fileURLToPath(new URL('../node_modules/.vite-ssr', import.meta.url)),
   plugins: [vue()],
   resolve: {
     alias: {

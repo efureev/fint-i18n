@@ -72,16 +72,18 @@ function isPluralKey(key: string): boolean {
 }
 
 /**
- * Набор форм — объект, **все** ключи которого являются ключами форм.
- * Обычное поддерево словаря под это условие не подходит, поэтому
+ * Набор форм — объект, **все** ключи которого являются ключами форм, а все
+ * значения — строками. Обычное поддерево словаря под это условие не подходит:
  * `{ save, cancel }` остаётся пространством имён, а `{ one, other }` — сообщением.
+ * Вкладки с именами `one` и `other`, за которыми лежат объекты, — тоже
+ * пространство имён.
  */
 export function isPluralForms(value: unknown): value is Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
 
   let keys = 0
   for (const key in value) {
-    if (!isPluralKey(key)) return false
+    if (!isPluralKey(key) || typeof (value as Record<string, unknown>)[key] !== 'string') return false
     keys++
   }
 

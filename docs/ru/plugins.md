@@ -87,12 +87,20 @@ const i18n = createFintI18n({
 ```typescript
 interface BridgeOptions {
   i18n: any; // Экземпляр vue-i18n (Composer или Legacy i18n)
+  priority?: 'fint' | 'vue-i18n'; // Кто отвечает первым, если ключ есть у обоих, по умолчанию 'fint'
 }
 ```
 
 #### Особенности
 - **Двусторонняя синхронизация**: При изменении локали в `fint-i18n`, она автоматически меняется в `vue-i18n` и наоборот.
 - **Fallback переводы**: Если ключ не найден в блоках `fint-i18n`, плагин попытается разрешить его через `vue-i18n`.
+
+> [!IMPORTANT]
+> При установке плагин применяет текущую локаль `vue-i18n`. Вместе с `PersistencePlugin` указывайте `BridgePlugin` **первым**: в обратном порядке локаль `vue-i18n` заменит восстановленную из хранилища и сохранится вместо неё.
+
+```typescript
+plugins: [new BridgePlugin({ i18n: vueI18n }), new PersistencePlugin()]
+```
 
 ---
 
@@ -151,21 +159,24 @@ interface HookLoggerPluginOptions {
 
 ## Создание собственного плагина
 
-Система плагинов построена на классах, которые реализуют метод `install(instance)`. Внутри этого метода вы можете подписываться на хуки.
+Система плагинов построена на классах, которые реализуют метод `install(instance)`. Внутри этого метода вы можете подписываться на хуки. Каждую подписку нужно снять в `uninstall`: именно его вызывает `dispose()`, и без него инстанс, созданный на сервере под запрос, утекает.
 
 ```typescript
 import type { FintI18n, FintI18nPlugin } from '@feugene/fint-i18n/core'
 
 export class MyLoggerPlugin implements FintI18nPlugin {
   public name = 'my-logger'
+  private off?: () => void
 
   install(i18n: FintI18n) {
     // Подписка на хук перевода
-    const off = i18n.hooks.on('onTranslate', (data) => {
+    this.off = i18n.hooks.on('onTranslate', (data) => {
       console.log(`[i18n] Перевод ключа "${data.key}": ${data.result}`)
     })
+  }
 
-    // Позже можно вызвать off() для отписки
+  uninstall() {
+    this.off?.()
   }
 }
 ```
@@ -175,8 +186,8 @@ export class MyLoggerPlugin implements FintI18nPlugin {
 | Хук | Описание | Тип данных (Data) |
 | :--- | :--- | :--- |
 | `afterInit` | Вызывается после инициализации инстанса | `void` |
-| `onLocaleChange` | Вызывается при смене языка | `{ locale: Locale, previous: Locale }` |
-| `onTranslate` (Sync) | Вызывается в момент перевода (в `t()`) | `{ key: string, params?: Record<string, any>, result: string }` |
+| `onLocaleChange` | Вызывается при смене языка. С `previous === locale` — переход, который ещё грузил блоки, отменён возвратом к текущей локали | `{ locale: Locale, previous: Locale }` |
+| `onTranslate` (Sync) | Вызывается в момент перевода (в `t()`) | `{ key: string, params?: Record<string, any>, result: string \| undefined }` |
 | `beforeLoadBlock` | Перед началом загрузки блока | `{ block: string, locale: Locale }` |
 | `afterLoadBlock` | После успешной загрузки блока | `{ block: string, locale: Locale, messages: any }` |
 | `onMissingKey` | Если ключ не найден в текущей локали | `{ locale: Locale, key: string }` |

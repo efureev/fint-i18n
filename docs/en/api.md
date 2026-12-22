@@ -33,7 +33,7 @@ interface FintI18nOptions {
 
 interface RetryOptions {
   attempts?: number;                 // Total attempts including the first (default: 3)
-  backoff?: (attempt: number) => number; // Delay in ms before attempt `n` (default: 100·2^(n−1))
+  backoff?: (attempt: number) => number; // Delay in ms after failed attempt `n` (default: 100·2^(n−1))
   timeout?: number;                  // Cap on a single attempt, ms
 }
 ```
@@ -52,7 +52,7 @@ interface RetryOptions {
 
 #### Typed message keys (`Schema`)
 
-`createFintI18n<Schema>()` (and `useFintI18n<Schema>()`) accept an optional message-schema generic. When provided, `t()` autocompletes and type-checks literal keys while still accepting arbitrary strings for dynamically built keys:
+`createFintI18n<Schema>()` (and `useFintI18n<Schema>()`) accept an optional message-schema generic. When provided, `t()` autocompletes literal keys while still accepting arbitrary strings for dynamically built keys:
 
 ```typescript
 interface AppSchema {
@@ -176,7 +176,7 @@ interface I18nScopeSync extends I18nScope {
 
 Before `ready` turns `true`, `t()` returns keys that resolve as blocks arrive (the directive/`t()` are reactive, so the UI updates automatically).
 
-A failing block does not leave the scope loading forever: `ready` becomes `true` either way and `error` carries the reason (it is also reported to `console.error`). Gate a spinner on `ready`, and a fallback on `error`.
+A failing block does not leave the scope loading forever: `ready` becomes `true` either way and `error` carries the reason (it also goes to the `onError` hook, or to `console.error` when nobody subscribed). Gate a spinner on `ready`, and a fallback on `error`.
 
 ### `useI18nFormat()`
 
@@ -187,7 +187,7 @@ function useI18nFormat(): I18nFormatters;
 
 interface I18nFormatters {
   n: (value: number | bigint, options?: Intl.NumberFormatOptions) => string;
-  d: (value: Date | number | string, options?: Intl.DateTimeFormatOptions) => string;
+  d: (value: Date | number | string | null | undefined, options?: Intl.DateTimeFormatOptions) => string;
 }
 ```
 
@@ -243,7 +243,7 @@ interface TranslateOptions {
 
 ### `setLocale(locale)`
 
-Changes the current application locale. Before switching it awaits loading of any registered-but-not-yet-loaded blocks for the target locale, so raw keys are never shown. Concurrent calls are coalesced — only the last requested locale is applied.
+Changes the current application locale. Before switching it awaits loading of any registered-but-not-yet-loaded blocks for the target locale, so raw keys are never shown. Concurrent calls are coalesced — only the last requested locale is applied. Asking for the current locale counts too: it cancels a switch that is still loading.
 
 ```typescript
 declare function setLocale(locale: Locale): Promise<void>;
@@ -265,6 +265,7 @@ declare function loadBlock(blockName: string, locale?: Locale): Promise<void>;
 **Loader Resolving Rules:**
 - First, it looks for an exact `blockName` match.
 - If an exact block is not found and the name contains a dot, it looks for the nearest parent block (`pages.articles.comments` → `pages.articles` → `pages`).
+- If the locale carries subtags and has no such loader, they are dropped one at a time: `zh-Hant-TW` → `zh-Hant` → `zh`.
 - If multiple loaders are found for a block, they are executed sequentially.
 
 ### `addLoaders(source)`
@@ -275,11 +276,11 @@ Registers additional loaders after the instance has been created (micro-frontend
 declare function addLoaders(source: LocaleLoaderSource): void;
 ```
 
-> Patterns already expanded by an earlier call are re-computed on next use; but see the caveat in [Blocks → Wildcard Registration](./blocks.md#wildcard-registration-prefix-and-prefix): a pattern expansion relies on loaders known at expansion time.
+> A pattern is expanded again on its next use and picks up the new blocks. A registration that has already happened does not grow — see [Blocks → Wildcard Registration](./blocks.md#wildcard-registration-prefix-and-prefix).
 
 ### `getKnownLocales()`
 
-Returns the locales known from the registered loaders.
+Returns the locales known from the registered loaders. Reading is reactive, as with `getAvailableLocales()`.
 
 ```typescript
 declare function getKnownLocales(): readonly Locale[];
@@ -359,7 +360,7 @@ re-render.
 
 ### `isBlockLoaded(blockName, locale?)`
 
-Returns whether a block (or any of its parents) is already loaded for the given locale.
+Returns whether a block is already loaded for the given locale — by itself or as part of a loaded parent. A parent does not count if a closer loader would serve the block: that loader has not run yet.
 
 ```typescript
 declare function isBlockLoaded(blockName: string, locale?: Locale): boolean;
@@ -373,7 +374,7 @@ Removes a block from memory: deletes its message subtree, invalidates the compil
 declare function unloadBlock(blockName: string, locale?: Locale): void;
 ```
 
-> If a block was loaded through a parent loader (e.g. `pages.articles` resolved to `pages`), unload it by the **loaded (parent) block name**.
+> If a block was loaded through a parent loader (e.g. `pages.articles` resolved to `pages`), unload it by the **loaded (parent) block name**. The whole subtree goes, together with the loaded marks of nested blocks.
 
 ### Usage counting: `registerUsage` / `registerBlocks` / `unregisterUsage`
 
@@ -385,7 +386,7 @@ declare function registerBlocks(blockNames: string[]): void; // registerUsage fo
 declare function unregisterUsage(blockName: string): void;   // -1 (supports patterns)
 ```
 
-Wildcard patterns (`prefix.*`, `prefix.**`) are expanded to concrete block names via a shared cache, so `unregisterUsage` decrements exactly the children that `registerUsage` incremented.
+Wildcard patterns (`prefix.*`, `prefix.**`) are expanded to concrete block names. `unregisterUsage` decrements exactly the children that `registerUsage` incremented, even if `addLoaders()` has extended the pattern in between. An `unregisterUsage` without a matching registration does nothing.
 
 ### `loadUsedBlocks(locale)`
 
@@ -428,7 +429,7 @@ declare function on<K extends keyof FintI18nHooks>(name: K, fn: FintI18nHooks[K]
 | Hook | Payload | When |
 | --- | --- | --- |
 | `afterInit` | `void` | Emitted synchronously at the end of the constructor (only plugins can subscribe in time). |
-| `onLocaleChange` | `{ locale, previous }` | After the active locale changes. |
+| `onLocaleChange` | `{ locale, previous }` | After the active locale changes. With `previous === locale` — when a switch still in progress is cancelled by going back. |
 | `beforeLoadBlock` | `{ block, locale }` | Before a block's loaders run. |
 | `afterLoadBlock` | `{ block, locale, messages }` | After a block finished loading. |
 | `onMissingKey` | `{ key, locale }` | A key could not be resolved (deduped per `locale:key`). |
@@ -713,7 +714,7 @@ Formatters are not methods of the instance: they live in a separate module, so a
 ```typescript
 function createFormatters(getLocale: () => Locale): I18nFormatters;
 function formatNumber(locale: Locale, value: number | bigint, options?: Intl.NumberFormatOptions): string;
-function formatDate(locale: Locale, value: Date | number | string, options?: Intl.DateTimeFormatOptions): string;
+function formatDate(locale: Locale, value: Date | number | string | null | undefined, options?: Intl.DateTimeFormatOptions): string;
 function getNumberFormat(locale: Locale, options?: Intl.NumberFormatOptions): Intl.NumberFormat;
 function getDateTimeFormat(locale: Locale, options?: Intl.DateTimeFormatOptions): Intl.DateTimeFormat;
 function clearFormatterCache(): void;
@@ -733,7 +734,7 @@ In components use [`useI18nFormat()`](#usei18nformat) — the same pair, resolve
 
 Building an `Intl` formatter is the expensive part — roughly 11× more expensive than a format call. Instances are cached by locale plus options; `getNumberFormat`/`getDateTimeFormat` expose the cached instance for `formatToParts` and similar.
 
-The cache is bounded (64 entries per kind) and dropped wholesale when exceeded, so generated options cannot grow it without bound.
+The cache is bounded (64 entries per kind) and evicts a random entry when full, so generated options cannot grow it without bound.
 
 ### Edge Cases
 
@@ -771,8 +772,9 @@ const i18n = createFintI18n({ locale, fallbackLocale: 'en', loaders });
 Each requested tag runs a full cascade before the next one gets a turn:
 
 1. an exact match;
-2. the base language — `ru-RU` matches `ru`;
-3. any region of the same language — `ru` matches `ru-RU`.
+2. a more specific variant of the same tag — `ru` matches `ru-RU`;
+3. the same two steps with the last subtag dropped — `ru-RU` matches `ru`, and
+   `zh-Hant-HK` tries `zh-Hant` before `zh`, so the script survives.
 
 **Request order beats exactness.** From `['ru-RU', 'en']` against `['en', 'ru']`
 the result is `ru`, not `en`: the first tag is a stronger preference than the
@@ -844,7 +846,7 @@ const i18n = createFintI18n({
   loaders,
   retry: {
     attempts: 3,                          // total, including the first
-    backoff: attempt => 100 * 2 ** attempt, // ms before attempt `attempt + 1`
+    backoff: attempt => 100 * 2 ** attempt, // ms after failed attempt `attempt`: 200, 400
     timeout: 5000,                        // cap on one attempt
   },
 })
@@ -861,8 +863,8 @@ no timeout.
 - **The block promise stays the same.** Retries happen inside it, so concurrent
   `loadBlock()` calls keep sharing one promise and the loader is not invoked
   twice in parallel.
-- **Only the final failure surfaces.** Intermediate attempts are not reported;
-  the rejection carries the last error, and `onError` fires once.
+- **Only the final failure surfaces.** The rejection carries the last error, and
+  `onError` fires once. Intermediate failures go to the `onRetry` hook.
 - **`dispose()` stops the loop.** An instance released between attempts does not
   continue retrying.
 

@@ -10,7 +10,7 @@ The package includes two separate tools:
 To run:
 
 ```bash
-yarn --cwd fint-i18n bench
+yarn bench
 ```
 
 What the command does:
@@ -50,7 +50,7 @@ Important:
 ## What the Package Costs a Consumer
 
 ```bash
-yarn --cwd fint-i18n build && yarn --cwd fint-i18n size:consumer
+yarn build && yarn size:consumer
 ```
 
 `scripts/check-size.mjs` and `scripts/consumer-size.mjs` measure two different things, and
@@ -72,7 +72,7 @@ on the same machine.
 To run:
 
 ```bash
-yarn --cwd fint-i18n build:analyze
+yarn build:analyze
 ```
 
 What the command does:
@@ -98,8 +98,8 @@ How to read the reports:
 Minimum cycle after changing the runtime:
 
 ```bash
-yarn --cwd fint-i18n bench
-yarn --cwd fint-i18n build:analyze
+yarn bench
+yarn build:analyze
 ```
 
 This answers two different questions:

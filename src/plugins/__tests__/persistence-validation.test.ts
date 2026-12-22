@@ -124,3 +124,30 @@ describe('PersistencePlugin: stored locale validation', () => {
     expect(i18n.locale.value).toBe('en')
   })
 })
+
+describe('PersistencePlugin: хранилище недоступно', () => {
+  it('запрет на само обращение к localStorage не роняет приложение', () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() { throw new DOMException('denied', 'SecurityError') },
+    })
+
+    try {
+      expect(() => createFintI18n({ locale: 'en', plugins: [new PersistencePlugin()] })).not.toThrow()
+    }
+    finally {
+      if (original) Object.defineProperty(window, 'localStorage', original)
+      else delete (window as any).localStorage
+    }
+  })
+
+  it('переполненная квота не отклоняет setLocale', async () => {
+    const storage = makeStorage(null)
+    storage.setItem = () => { throw new Error('quota') }
+    const i18n = createFintI18n({ locale: 'en', plugins: [new PersistencePlugin({ storage, syncTabs: false })] })
+
+    await expect(i18n.setLocale('ru')).resolves.toBeUndefined()
+    expect(i18n.locale.value).toBe('ru')
+  })
+})

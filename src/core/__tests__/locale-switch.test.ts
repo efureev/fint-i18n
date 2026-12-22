@@ -95,4 +95,41 @@ describe('FintI18n Locale Switching', () => {
     expect(i18n.t('common.welcome')).toBe('Добро пожаловать')
     expect(onLocaleChange).toHaveBeenCalledWith({ locale: 'ru', previous: 'en' })
   })
+
+  it('возврат к текущей локали отменяет незавершённый переход', async () => {
+    let release!: (messages: { welcome: string }) => void
+    const i18n = new FintI18n({
+      locale: 'en',
+      loaders: {
+        en: { common: async () => ({ welcome: 'Welcome' }) },
+        ru: { common: () => new Promise((resolve) => { release = resolve }) },
+      },
+    })
+    const onLocaleChange = vi.fn()
+    i18n.hooks.on('onLocaleChange', onLocaleChange)
+    i18n.registerUsage('common')
+    await i18n.loadBlock('common')
+
+    const toRussian = i18n.setLocale('ru')
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await i18n.setLocale('en')
+    release({ welcome: 'Добро пожаловать' })
+    await toRussian
+
+    expect(i18n.locale.value).toBe('en')
+    // Плагин, зеркалящий локаль наружу, мог уже показать `ru` — ему нужен сигнал.
+    expect(onLocaleChange.mock.calls).toEqual([[{ locale: 'en', previous: 'en' }]])
+  })
+
+  it('setLocale с текущей локалью без незавершённого перехода молчит', async () => {
+    const i18n = new FintI18n({ locale: 'en' })
+    const onLocaleChange = vi.fn()
+    i18n.hooks.on('onLocaleChange', onLocaleChange)
+
+    await i18n.setLocale('en')
+    await i18n.setLocale('ru')
+    await i18n.setLocale('ru')
+
+    expect(onLocaleChange.mock.calls).toEqual([[{ locale: 'ru', previous: 'en' }]])
+  })
 })

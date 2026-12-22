@@ -43,24 +43,30 @@ export class BridgePlugin implements FintI18nPlugin {
       ? () => (target.locale as Ref<Locale>).value
       : () => target.locale as Locale
 
+    // Собственная запись в vue-i18n возвращается сюда же эхом. Отличать её
+    // сравнением локалей нельзя: возврат к текущей локали — тоже запрос, он
+    // отменяет переход, который ещё грузит блоки. Поэтому флаг, а синхронный
+    // `flush` нужен, чтобы эхо приходило внутри самой записи.
+    let echo = false
+
     this.stopLocaleWatch = watch(
       readLocale,
       (newLocale) => {
-        if (fintI18n.locale.value !== newLocale) {
-          void fintI18n.setLocale(newLocale)
-        }
+        if (!echo) void fintI18n.setLocale(newLocale)
       },
-      { immediate: true },
+      { immediate: true, flush: 'sync' },
     )
 
     // Sync locale: fint-i18n -> vue-i18n
     this.hookUnsubscribers.push(
       fintI18n.hooks.on('onLocaleChange', ({ locale }) => {
-        if (isRef(target.locale)) {
-          target.locale.value = locale
+        echo = true
+        try {
+          if (isRef(target.locale)) target.locale.value = locale
+          else target.locale = locale
         }
-        else {
-          target.locale = locale
+        finally {
+          echo = false
         }
       }),
     )

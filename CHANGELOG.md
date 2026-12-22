@@ -7,6 +7,97 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Security
+
+- **A `__proto__` key in a dictionary no longer reaches `Object.prototype`.** A
+  dictionary parsed from JSON could carry `{"__proto__": {…}}`, and merging it
+  polluted the prototype of every object on the page — or in the whole server
+  process. The dev-server plugin had the same hole in its write endpoint.
+- **The dev-server endpoint rejects requests from other sites.** Any page open in
+  the browser could send a plain cross-origin `POST` to `localhost` and write
+  into the dictionaries. Only `application/json` is accepted now, and a request
+  the browser marks as cross-site is refused even with `server.cors: true`.
+
+### Changed
+
+- **`unloadUnusedBlocks` frees blocks of one subtree together.** A dictionary does
+  not remember which loader brought a key, so while a parent or a nested block is
+  in use, the shared subtree stays in memory. Unrelated blocks are still freed
+  one by one. The bugs behind it are listed under *Fixed*.
+- **A block loaded without a component stays in memory** until a component
+  requests it by its own name: `loadBlock()` in a router guard and `hydrate()`
+  have no consumer to count, and unmounting a nested scope used to cut a hole in
+  such a block.
+- **`onLocaleChange` also fires when a switch in progress is cancelled** by going
+  back to the current locale, with `previous === locale`.
+- **`fint-i18n-check-messages` and `fint-i18n-codemod-plurals` report in English.**
+  Flags and exit codes are the same.
+- **Locale subtags are dropped one at a time.** `zh-Hant-TW` is served by
+  `zh-Hant` before `zh`, both in loader resolution and in `negotiateLocale()`.
+  `negotiateLocale('zh-Hant', ['zh', 'zh-Hant-TW'])` now gives `zh-Hant-TW`; a
+  language with a region, such as `ru-RU`, behaves as before.
+- **`isBlockLoaded()` no longer counts a loaded grandparent** when a closer loader
+  would serve the block: that loader has not run yet, and its messages were
+  silently never loaded.
+- **An object is a set of plural forms only if all its values are strings.**
+  `{ one: { title }, other: { title } }` is a namespace; its keys used to be
+  unreachable for `t()`. The `MessageKeys` type and `check-messages` follow the
+  same rule.
+
+### Fixed
+
+- **Both command-line tools did nothing under `npx` and exited with `0`.** npm
+  installs a `bin` as a symlink, and the tools did not recognise themselves
+  through it. A CI step built from the docs was green whatever the dictionaries
+  looked like: **expect it to start failing if yours have diverged.**
+- **`fint-i18n-check-messages` lost the keys of `widgets/*.json`** when
+  `widgets.json` stood next to the folder. A missing directory, a broken
+  dictionary or an absent parser is now reported in one line instead of a stack.
+  Parsers are looked up in the project first, so a linked package finds them, and
+  a long report is no longer cut short in a pipe.
+- **`unloadUnusedBlocks` lost translations that were still on screen.** Unmounting
+  the consumer of `pages` wiped `pages.articles` from under a mounted component;
+  a block served by its parent's loader was never freed, or came back empty; a
+  block still loading when its last consumer left stayed in memory for good.
+- **`unregisterUsage()` with a wildcard decremented blocks it had not
+  registered** if `addLoaders()` had extended the pattern in between, and an extra
+  call unloaded a block nobody had registered.
+- **`unloadBlock()` left nested blocks marked as loaded** after deleting their
+  messages, so they were never fetched again.
+- **Switching back to the current locale did not cancel a switch in progress**:
+  `ru` → `en` clicked quickly ended up in `ru`. The same went through
+  `BridgePlugin` and, from another tab, through `PersistencePlugin`.
+- **Blocks served by one parent loader ran it once each** when requested at the
+  same time.
+- **`mergeMessages('en', 'a.b', 'text')` spread the string into characters.**
+- **A replaced message could survive in the compiled cache**: when an effect with
+  `flush: 'sync'` read it during the merge, and when only one plural form of an
+  already rendered set was replaced.
+- **`t('toString')` and `te('constructor')` found inherited functions** instead of
+  reporting a missing key.
+- **`PersistencePlugin` broke the application when storage was unavailable**:
+  creating the instance threw where `localStorage` is blocked, and a full quota
+  rejected `setLocale()`.
+- **`v-t.preserve` rendered the raw key on the server** while the client kept the
+  original content. `v-t` also no longer rewrites the text node when the text has
+  not changed.
+- **Dev-server plugin:** a Cyrillic character split between two network chunks was
+  written as garbage; a stub for a missing key could replace a translation
+  standing on its path or break a set of plural forms; a key without a block
+  created a file with an `undefined` key.
+- **Devtools:** `detach()` overwrote a wrapper somebody else had put on top;
+  the collapsed panel kept the metrics subscription; the `alt+i` hotkey did not
+  work on macOS or in a Cyrillic layout; a set of plural forms was counted as
+  several keys.
+
+### Docs
+
+- Brought in line with the code in both languages: wildcard expansion after
+  `addLoaders()`, the meaning of `retry.backoff`, `BridgeOptions.priority`,
+  the formatter cache, the `onTranslate` payload, releasing subscriptions in
+  `uninstall`. The deprecated `locale = 'ru'` is gone from the examples, and the
+  sizes in the README are measured again.
+
 ## [0.9.1] — 2026-10-16
 
 ### Fixed

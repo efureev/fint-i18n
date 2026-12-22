@@ -185,6 +185,7 @@ If you call `loadBlock('pages.articles')`, only the specified JSON will be loade
 
 - First, it looks for an exact `blockName`.
 - If an exact block is not found, the library looks for the nearest parent block (`pages.articles.comments` → `pages.articles` → `pages`).
+- If neither is found and the locale carries subtags, they are dropped one at a time (`zh-Hant-TW` → `zh-Hant` → `zh`).
 - All found loaders for the block are executed sequentially.
 - When merging messages, the last value for a key wins.
 - For top-level `loaders: [packageA, packageB, packageC]`, the override order matches the array order.

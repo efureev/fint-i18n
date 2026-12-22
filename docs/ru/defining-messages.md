@@ -190,6 +190,8 @@ const loaders = {
 - Сначала ищется точный `blockName`.
 - Если точный block не найден, библиотека ищет ближайший parent block (`pages.articles.comments` → `pages.articles` →
   `pages`).
+- Если не нашлось ни того, ни другого, а у локали есть подтеги, они отбрасываются по одному (`zh-Hant-TW` → `zh-Hant` →
+  `zh`).
 - Все найденные loaders для блока выполняются последовательно.
 - При merge сообщений последнее значение по ключу побеждает.
 - Для top-level `loaders: [packageA, packageB, packageC]` порядок override соответствует порядку массива.
