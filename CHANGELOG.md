@@ -18,6 +18,12 @@ this package adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   into the dictionaries. Only `application/json` is accepted now, and a request
   from another site is refused even with `server.cors: true`.
 
+### Deprecated
+
+- **`baseLanguage()`** will be removed in 1.0. It was exported by accident and never
+  documented. Use `negotiateLocale()` to match a locale, or
+  `new Intl.Locale(tag).language` to read a tag.
+
 ### Changed
 
 - **`getAvailableLocales()` no longer lists a region next to the locale that serves

@@ -3,6 +3,9 @@ import type { Locale } from './types'
 /**
  * Базовый язык тега: `ru-RU` → `ru`. Тег без подтега базового языка не имеет —
  * возвращается `undefined`, иначе `ru` считался бы производным от самого себя.
+ *
+ * @deprecated Будет убрана в 1.0. Подобрать локаль под тег — `negotiateLocale()`,
+ * разобрать сам тег — `new Intl.Locale(tag).language`.
  */
 export function baseLanguage(tag: string): string | undefined {
   const dash = tag.indexOf('-')

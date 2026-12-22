@@ -133,6 +133,7 @@ Baseline, на который опираются оценки. Снят на v0.
   экспортируется, но внутреннее по духу: `markBlockLoaded`, `mergeMessages`,
   `compileTemplate`, `HookManager`, `compilePluralForms`. Либо признать
   публичным и поддерживать, либо убрать из барреля до 1.0 — после будет поздно.
+  `baseLanguage` уже `@deprecated`: убрать вместе с её тестами.
 - **Миграционный гайд 0.3 → 1.0** с кодмодом плюрализации.
 - **Перед тегом 1.0 — granularity.** Восемь её пакетов с переводами (ядро, charts, chrono, code,
   dashboard, editor, forms-schema, media) объявляют peer `>=0.9.0 <1.0.0`. Тег 1.0 без их выпуска
